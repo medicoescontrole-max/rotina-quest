@@ -20,7 +20,7 @@ let filtroCategoria = 'TODAS';
 
 // Estado do Pomodoro
 let pomoSegundos = 25 * 60;
-let pomoModo = 'FOCO'; // 'FOCO' ou 'PAUSA'
+let pomoModo = 'FOCO';
 let pomoIntervalo = null;
 let pomoTarefaSelecionada = null;
 
@@ -111,7 +111,6 @@ async function abrirApp() {
 async function carregarTodosDados() {
   const hoje = getDataHojeISO();
 
-  // 1. Perfil
   let { data: perfilData } = await db
     .from('perfil_usuario')
     .select('*')
@@ -128,7 +127,6 @@ async function carregarTodosDados() {
   }
   perfil = perfilData;
 
-  // 2. Tarefas
   const { data: tarefasData } = await db
     .from('tarefas')
     .select('*')
@@ -136,21 +134,18 @@ async function carregarTodosDados() {
     .order('horario_inicio', { ascending: true });
   tarefas = tarefasData || [];
 
-  // 3. Histórico de Hoje
   const { data: histData } = await db
     .from('historico_diario')
     .select('*')
     .eq('data_execucao', hoje);
   historicoHoje = histData || [];
 
-  // 4. Diário de Sessões (últimos registros ordenados do mais novo para o mais antigo)
   const { data: diarioData } = await db
     .from('diario_sessoes')
     .select('*')
     .order('criado_em', { ascending: false });
   diarioSessoes = diarioData || [];
 
-  // 5. Recompensas
   const { data: recData } = await db
     .from('recompensas')
     .select('*')
@@ -244,7 +239,6 @@ function renderizarTarefas() {
     const inicioFmt = t.horario_inicio.slice(0, 5);
     const fimFmt = somarMinutosHorario(inicioFmt, t.duracao_minutos);
 
-    // Busca o último resumo registrado no Diário de Bordo para esta tarefa
     const ultimoDiario = diarioSessoes.find((d) => d.tarefa_id === t.id);
     const temDetalhes = (t.notas_roteiro && t.notas_roteiro.trim() !== '') || ultimoDiario;
 
@@ -363,7 +357,6 @@ async function alternarConclusaoTarefa(tarefaId) {
   renderizarTarefas();
   renderizarRecompensas();
 
-  // Ao concluir, abre automaticamente o Diário de Bordo para registrar o que foi feito
   if (vaiConcluir) {
     abrirModalDiario(tarefaId, true);
   }
