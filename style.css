@@ -168,6 +168,11 @@ button {
   background: #475569;
 }
 
+.btn-mini {
+  padding: 6px 11px;
+  font-size: 0.78rem;
+}
+
 .btn-sair {
   background: transparent;
   border: 1px solid var(--borda);
@@ -404,6 +409,143 @@ button {
 .btn-pomo.reset { background: #334155; }
 .btn-pomo.alternar { background: #475569; margin-left: auto; }
 
+/* MISSÕES RÁPIDAS DO DIA */
+.rapidas-card {
+  border-color: rgba(16, 185, 129, 0.35);
+  padding: 16px 20px;
+}
+
+.rapidas-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.rapidas-header h2 {
+  font-size: 1.05rem;
+}
+
+.rapidas-sub {
+  color: var(--texto-sec);
+  font-size: 0.78rem;
+}
+
+.badge-rapidas-contador {
+  background: #0f172a;
+  border: 1px solid var(--borda);
+  color: #6ee7b7;
+  font-size: 0.8rem;
+  font-weight: 800;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.banner-ontem {
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 0.83rem;
+  color: #fde68a;
+}
+
+.banner-ontem-acoes {
+  display: flex;
+  gap: 6px;
+}
+
+.form-rapida-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.form-rapida-row select {
+  width: auto;
+  padding: 10px;
+  font-size: 0.85rem;
+}
+
+.form-rapida-row button {
+  padding: 10px 16px;
+  font-size: 1.1rem;
+  font-weight: 800;
+}
+
+.lista-rapidas {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.rapida-item {
+  background: #0f172a;
+  border: 1px solid var(--borda);
+  border-radius: 10px;
+  padding: 9px 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.rapida-item.concluida {
+  opacity: 0.6;
+}
+
+.rapida-item.concluida .rapida-texto {
+  text-decoration: line-through;
+}
+
+.rapida-esq {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+}
+
+.check-rapida {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 2px solid var(--texto-sec);
+  background: transparent;
+  color: white;
+  font-size: 0.85rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.rapida-item.concluida .check-rapida {
+  background: var(--sucesso);
+  border-color: var(--sucesso);
+}
+
+.rapida-texto {
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.rapida-tags {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.75rem;
+  color: var(--texto-sec);
+}
+
 /* FILTROS E CONTROLES */
 .controles-rotina {
   display: flex;
@@ -494,6 +636,8 @@ button {
 .tarefa-item.cat-Exercícios { border-left-color: #10b981; }
 .tarefa-item.cat-Trabalho { border-left-color: #f59e0b; }
 .tarefa-item.cat-Hábito { border-left-color: #a855f7; }
+.tarefa-item.cat-Casa { border-left-color: #06b6d4; }
+.tarefa-item.cat-Pessoal { border-left-color: #ec4899; }
 
 .tarefa-item.concluida {
   opacity: 0.65;
@@ -912,5 +1056,11 @@ button {
 @media (max-width: 600px) {
   .tarefa-detalhes-box {
     margin-left: 0;
+  }
+  .form-rapida-row {
+    grid-template-columns: 1fr 1fr;
+  }
+  .form-rapida-row input {
+    grid-column: 1 / -1;
   }
 }
