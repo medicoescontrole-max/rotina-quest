@@ -94,6 +94,46 @@
         </div>
       </section>
 
+      <!-- MISSÕES RÁPIDAS DO DIA (SEM HORÁRIO / AVULSAS) -->
+      <section class="card rapidas-card">
+        <div class="rapidas-header">
+          <div>
+            <h2>⚡ Missões Rápidas (<span id="rapidas-data-label">Hoje</span>)</h2>
+            <small class="rapidas-sub">Tarefas pontuais sem horário fixo (+10 XP / +3 🪙 cada)</small>
+          </div>
+          <span class="badge-rapidas-contador" id="rapidas-contador">0/0</span>
+        </div>
+
+        <!-- Banner caso existam pendências de ontem -->
+        <div id="banner-pendencias-ontem" class="banner-ontem oculto">
+          <span id="texto-pendencias-ontem">Você tem tarefas rápidas pendentes de ontem.</span>
+          <div class="banner-ontem-acoes">
+            <button type="button" class="btn-primario btn-mini" onclick="moverRapidasOntemParaHoje()">Jogar para Hoje</button>
+            <button type="button" class="btn-secundario btn-mini" onclick="limparRapidasOntem()">Descartar</button>
+          </div>
+        </div>
+
+        <!-- Formulário rápido de 1 linha -->
+        <form id="form-rapida" class="form-rapida-row">
+          <input type="text" id="rapida-titulo" placeholder="Ex: Levar o lixo, ligar para alguém, pagar conta..." required>
+          <select id="rapida-categoria" title="Categoria">
+            <option value="Casa">🏠 Casa</option>
+            <option value="Pessoal" selected>👤 Pessoal</option>
+            <option value="Trabalho">💼 Trabalho</option>
+            <option value="Estudos">📚 Estudos</option>
+            <option value="Exercícios">💪 Exercícios</option>
+            <option value="Hábito">🌱 Hábito</option>
+          </select>
+          <select id="rapida-quando" title="Prazo">
+            <option value="HOJE" selected>Hoje</option>
+            <option value="AMANHA">Amanhã</option>
+          </select>
+          <button type="submit" class="btn-primario" title="Adicionar missão rápida">+</button>
+        </form>
+
+        <div id="lista-rapidas" class="lista-rapidas"></div>
+      </section>
+
       <!-- BARRA DE AÇÕES E FILTROS -->
       <section class="controles-rotina">
         <div class="acoes-topo">
@@ -129,6 +169,8 @@
           <button class="filtro-cat" data-cat="Exercícios">💪 Exercícios</button>
           <button class="filtro-cat" data-cat="Trabalho">💼 Trabalho</button>
           <button class="filtro-cat" data-cat="Hábito">🌱 Hábito</button>
+          <button class="filtro-cat" data-cat="Casa">🏠 Casa</button>
+          <button class="filtro-cat" data-cat="Pessoal">👤 Pessoal</button>
         </div>
       </section>
 
@@ -168,6 +210,8 @@
               <option value="Exercícios">💪 Exercícios</option>
               <option value="Trabalho">💼 Trabalho</option>
               <option value="Hábito">🌱 Hábito</option>
+              <option value="Casa">🏠 Casa</option>
+              <option value="Pessoal">👤 Pessoal</option>
             </select>
           </div>
           <div>
@@ -213,6 +257,19 @@
           <button type="submit" class="btn-primario">Salvar Tarefa</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- MODAL FECHAMENTO DO DIA (ALERTA PRÓXIMO À MEIA-NOITE) -->
+  <div id="modal-fechamento-rapidas" class="modal oculto">
+    <div class="modal-conteudo">
+      <h3>⏳ Fechamento do Dia</h3>
+      <p class="subtitulo-modal" id="fechamento-rapidas-texto">O dia está quase acabando e ainda restam missões rápidas pendentes:</p>
+      <div id="fechamento-rapidas-lista" class="lista-sessoes" style="margin-bottom:14px;"></div>
+      <div class="modal-botoes" style="justify-content:space-between;flex-wrap:wrap;">
+        <button type="button" class="btn-primario" onclick="concluirTodasRapidasHoje()">✓ Concluir Todas Agora</button>
+        <button type="button" class="btn-secundario" onclick="adiarRapidasParaAmanha()">➡️ Jogar para Amanhã</button>
+      </div>
     </div>
   </div>
 
