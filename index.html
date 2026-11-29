@@ -11,18 +11,26 @@
 </head>
 <body>
 
-  <!-- TELA DE LOGIN -->
+  <!-- TELA DE LOGIN / CADASTRO -->
   <div id="tela-login" class="login-wrapper">
     <div class="login-card">
       <h1>⚔️ Rotina Quest</h1>
-      <p>Entre com sua conta configurada no Supabase</p>
+      <p id="auth-subtitulo">Entre com sua conta configurada no Supabase</p>
+
+      <div class="auth-tabs">
+        <button type="button" class="auth-tab ativo" id="tab-entrar" onclick="alternarModoAuth('login')">Entrar</button>
+        <button type="button" class="auth-tab" id="tab-cadastrar" onclick="alternarModoAuth('signup')">Criar Conta</button>
+      </div>
+
       <form id="form-login">
         <label>E-mail</label>
         <input type="email" id="login-email" placeholder="seu@email.com" required>
         <label>Senha</label>
-        <input type="password" id="login-senha" placeholder="••••••••" required>
+        <input type="password" id="login-senha" placeholder="••••••••" minlength="6" required>
         <button type="submit" class="btn-primario" id="btn-entrar">Entrar no App</button>
+        <button type="button" class="btn-link-auth" id="btn-esqueci-senha" onclick="recuperarSenha()">Esqueci minha senha</button>
         <p id="login-erro" class="erro-msg"></p>
+        <p id="login-sucesso" class="sucesso-msg"></p>
       </form>
     </div>
   </div>
@@ -32,7 +40,10 @@
     <header class="hud-header">
       <div class="hud-top">
         <div class="nivel-box">
-          <span class="badge-nivel" id="hud-nivel">Nível 1</span>
+          <div class="nivel-patente-grupo">
+            <span class="badge-nivel" id="hud-nivel">Nível 1</span>
+            <span class="badge-patente" id="hud-patente">Iniciante</span>
+          </div>
           <div class="xp-info">
             <div class="xp-texto">
               <span>XP Total: <strong id="hud-xp">0</strong></span>
@@ -45,7 +56,9 @@
         </div>
 
         <div class="status-pills">
-          <div class="pill fogo" title="Dias consecutivos batendo a meta">🔥 <span id="hud-streak">0</span> dias</div>
+          <button class="pill alerta-btn" id="btn-ativar-alertas" onclick="ativarPermissaoAlertas()" title="Ativar som e notificações 15 min antes das tarefas">🔔 Alertas</button>
+          <div class="pill fogo" title="Dias consecutivos batendo a meta">🔥 <span id="hud-streak">0</span>d</div>
+          <div class="pill escudo" title="Escudos de proteção de ofensiva">🛡️ <span id="hud-escudos">0</span></div>
           <div class="pill moeda" title="Moedas para trocar na loja">🪙 <span id="hud-moedas">0</span></div>
           <button class="btn-sair" id="btn-sair" title="Sair da conta">Sair</button>
         </div>
@@ -54,7 +67,7 @@
       <!-- Meta Diária -->
       <div class="meta-diaria-box">
         <div class="meta-texto">
-          <span>🎯 Meta de Hoje: <strong id="meta-xp-atual">0</strong> / <span id="meta-xp-alvo" title="Clique para alterar sua meta diária" class="editavel">300</span> XP</span>
+          <span>🎯 Meta (<strong id="label-data-ativa">Hoje</strong>): <strong id="meta-xp-atual">0</strong> / <span id="meta-xp-alvo" title="Clique para alterar sua meta diária" class="editavel">300</span> XP</span>
           <span id="meta-porcentagem">0%</span>
         </div>
         <div class="barra-fundo grande">
@@ -84,7 +97,10 @@
       <!-- BARRA DE AÇÕES E FILTROS -->
       <section class="controles-rotina">
         <div class="acoes-topo">
-          <button class="btn-primario" id="btn-nova-tarefa">+ Nova Tarefa</button>
+          <div class="acoes-esquerda">
+            <button class="btn-primario" id="btn-nova-tarefa">+ Nova Tarefa</button>
+            <button class="btn-secundario" onclick="abrirModalRelatorio()">📊 Relatório</button>
+          </div>
           <div class="imprevisto-grupo">
             <span class="label-imprevisto">Imprevisto:</span>
             <button class="btn-secundario" onclick="empurrarAgenda(15)">+15m</button>
@@ -94,6 +110,7 @@
 
         <!-- Filtro por Dia da Semana -->
         <div class="filtros-dias" id="filtros-dias">
+          <button class="filtro-dia" data-dia="ONTEM">Ontem</button>
           <button class="filtro-dia ativo" data-dia="HOJE">Hoje</button>
           <button class="filtro-dia" data-dia="TODOS">Todos</button>
           <button class="filtro-dia" data-dia="Seg">Seg</button>
@@ -124,7 +141,10 @@
       <section class="card loja-card">
         <div class="loja-header">
           <h2>🎁 Loja de Recompensas</h2>
-          <button class="btn-secundario" id="btn-nova-recompensa">+ Criar Prêmio</button>
+          <div class="loja-acoes-topo">
+            <button class="btn-escudo" onclick="comprarEscudoOfensiva()" title="Protege sua ofensiva automaticamente caso você perca 1 dia">🛡️ Comprar Escudo (100 🪙)</button>
+            <button class="btn-secundario" id="btn-nova-recompensa">+ Criar Prêmio</button>
+          </div>
         </div>
         <div id="lista-recompensas" class="grid-recompensas"></div>
       </section>
@@ -219,6 +239,19 @@
     </div>
   </div>
 
+  <!-- MODAL RELATÓRIO SEMANAL & EXPORTAÇÃO -->
+  <div id="modal-relatorio" class="modal oculto">
+    <div class="modal-conteudo modal-grande">
+      <h3>📊 Relatório dos Últimos 7 Dias</h3>
+      <p class="subtitulo-modal">Resumo de foco, tarefas concluídas e exportação do seu Diário de Bordo.</p>
+      <div id="conteudo-relatorio" class="relatorio-grid"></div>
+      <div class="modal-botoes" style="justify-content:space-between;flex-wrap:wrap;">
+        <button type="button" class="btn-primario" onclick="exportarDiarioTXT()">⬇️ Exportar Diário (.txt)</button>
+        <button type="button" class="btn-secundario" onclick="fecharModal('modal-relatorio')">Fechar</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL NOVA RECOMPENSA -->
   <div id="modal-recompensa" class="modal oculto">
     <div class="modal-conteudo">
@@ -238,14 +271,34 @@
     </div>
   </div>
 
+  <!-- BANNER DE ATUALIZAÇÃO DO PWA -->
+  <div id="banner-update" class="banner-update oculto">
+    <span>🚀 Nova versão do app disponível!</span>
+    <button onclick="aplicarAtualizacaoPWA()">Atualizar agora</button>
+  </div>
+
   <div id="toast" class="toast oculto"></div>
 
   <script src="app.js"></script>
   <script>
+    let novoWorker;
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js');
+        navigator.serviceWorker.register('./sw.js').then((reg) => {
+          reg.addEventListener('updatefound', () => {
+            novoWorker = reg.installing;
+            novoWorker.addEventListener('statechange', () => {
+              if (novoWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                document.getElementById('banner-update').classList.remove('oculto');
+              }
+            });
+          });
+        });
       });
+    }
+    function aplicarAtualizacaoPWA() {
+      if (novoWorker) novoWorker.postMessage({ action: 'skipWaiting' });
+      window.location.reload();
     }
   </script>
 </body>
