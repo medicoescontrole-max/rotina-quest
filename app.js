@@ -11,6 +11,7 @@ const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 let usuarioAtual = null;
 let perfil = null;
 let tarefas = [];
+let tarefasRapidas = [];
 let historicoHoje = [];
 let historicoOntem = [];
 let historicoSemana = [];
@@ -19,7 +20,7 @@ let diarioSessoes = [];
 
 let filtroDia = 'HOJE';
 let filtroCategoria = 'TODAS';
-let modoAuth = 'login'; // 'login' ou 'signup'
+let modoAuth = 'login';
 
 // Estado do Pomodoro
 let pomoSegundos = 25 * 60;
@@ -27,7 +28,7 @@ let pomoModo = 'FOCO';
 let pomoIntervalo = null;
 let pomoTarefaSelecionada = null;
 
-// Controle de alertas já disparados no dia (evita repetir o mesmo bipe)
+// Controle de alertas já disparados no dia
 const alertasDisparados = new Set();
 
 const DIAS_MAP = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sab'];
@@ -77,7 +78,7 @@ function mostrarToast(msg, cor = '#10b981') {
 }
 
 // =========================================================
-// 3. MOTOR DE SOM (WEB AUDIO API) E NOTIFICAÇÕES DE HORÁRIO
+// 3. MOTOR DE SOM E NOTIFICAÇÕES DE HORÁRIO / FECHAMENTO
 // =========================================================
 function tocarSomAlerta(tipo = 'aviso') {
   try {
@@ -90,25 +91,22 @@ function tocarSomAlerta(tipo = 'aviso') {
 
     if (tipo === 'pomodoro') {
       osc.type = 'triangle';
-      osc.frequency.setValueAtTime(587.33, ctx.currentTime); // Ré5
-      osc.frequency.setValueAtTime(880, ctx.currentTime + 0.18); // Lá5
+      osc.frequency.setValueAtTime(587.33, ctx.currentTime);
+      osc.frequency.setValueAtTime(880, ctx.currentTime + 0.18);
       gain.gain.setValueAtTime(0.25, ctx.currentTime);
       gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.65);
       osc.start();
       osc.stop(ctx.currentTime + 0.65);
     } else {
-      // Bipe duplo suave para alerta de 15 min antes / início de tarefa
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(659.25, ctx.currentTime); // Mi5
-      osc.frequency.setValueAtTime(783.99, ctx.currentTime + 0.15); // Sol5
+      osc.frequency.setValueAtTime(659.25, ctx.currentTime);
+      osc.frequency.setValueAtTime(783.99, ctx.currentTime + 0.15);
       gain.gain.setValueAtTime(0.22, ctx.currentTime);
       gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
       osc.start();
       osc.stop(ctx.currentTime + 0.45);
     }
-  } catch (e) {
-    // Ignora caso o navegador bloqueie áudio antes de interação
-  }
+  } catch (e) {}
 }
 
 async function ativarPermissaoAlertas() {
@@ -122,7 +120,7 @@ async function ativarPermissaoAlertas() {
   if (perm === 'granted') {
     mostrarToast('🔔 Alertas e som ativados! Você será avisado 15 min antes de cada tarefa.');
   } else {
-    mostrarToast('⚠️ Permissão de notificação negada no navegador; manteremos o alerta sonoro.', '#f59e0b');
+    mostrarToast('⚠️ Notificação negada no navegador; manteremos o alerta sonoro.', '#f59e0b');
   }
 }
 
@@ -145,20 +143,19 @@ function dispararNotificacaoSistema(titulo, corpo, tipoSom = 'aviso') {
   if ('Notification' in window && Notification.permission === 'granted') {
     try {
       new Notification(titulo, { body: corpo });
-    } catch (e) {
-      // Fallback silencioso
-    }
+    } catch (e) {}
   }
 }
 
 function verificarAlertasAgendados() {
-  if (!usuarioAtual || tarefas.length === 0) return;
+  if (!usuarioAtual) return;
 
   const agora = new Date();
   const hojeISO = getDataOffsetISO(0);
   const diaHoje = getDiaSemanaOffset(0);
   const minutosAgora = agora.getHours() * 60 + agora.getMinutes();
 
+  // 1. Alertas das tarefas fixas com horário marcado (15 min antes e na hora exata)
   tarefas.forEach((t) => {
     if (!t.dias_semana.includes(diaHoje)) return;
 
@@ -169,17 +166,15 @@ function verificarAlertasAgendados() {
     const minutosTarefa = h * 60 + m;
     const diff = minutosTarefa - minutosAgora;
 
-    // 1. Alerta exato de 15 minutos de antecedência
     const chave15 = `${hojeISO}-${t.id}-15m`;
     if (diff === 15 && !alertasDisparados.has(chave15)) {
       alertasDisparados.add(chave15);
       dispararNotificacaoSistema(
         `⏰ Em 15 min: ${t.titulo}`,
-        `Começa às ${t.horario_inicio.slice(0, 5)} (${t.duracao_minutos} min). Prepare seu material!`
+        `Começa às ${t.horario_inicio.slice(0, 5)} (${t.duracao_minutos} min).`
       );
     }
 
-    // 2. Alerta na hora exata de início
     const chave0 = `${hojeISO}-${t.id}-0m`;
     if (diff === 0 && !alertasDisparados.has(chave0)) {
       alertasDisparados.add(chave0);
@@ -190,7 +185,20 @@ function verificarAlertasAgendados() {
     }
   });
 
-  // Atualiza destaque visual dos cartões que estão nos próximos 15 minutos
+  // 2. Alerta próximo à meia-noite (a partir de 23:30) se houver Missões Rápidas pendentes hoje
+  const chaveMeiaNoite = `${hojeISO}-fechamento-rapidas`;
+  if (minutosAgora >= 23 * 60 + 30 && !alertasDisparados.has(chaveMeiaNoite)) {
+    const pendentesHoje = tarefasRapidas.filter((r) => r.data_alvo === hojeISO && !r.concluida);
+    if (pendentesHoje.length > 0) {
+      alertasDisparados.add(chaveMeiaNoite);
+      dispararNotificacaoSistema(
+        '⏳ Fechamento do Dia!',
+        `Você tem ${pendentesHoje.length} missão(ões) rápida(s) pendente(s) antes da meia-noite.`
+      );
+      abrirModalFechamentoRapidas(pendentesHoje);
+    }
+  }
+
   if (filtroDia === 'HOJE') {
     renderizarTarefas();
   }
@@ -315,10 +323,9 @@ async function carregarTodosDados() {
   }
   perfil = perfilData;
 
-  // Verifica continuidade da ofensiva (se pulou ontem, usa escudo ou zera streak)
   await verificarIntegridadeOfensiva(hoje, ontem);
 
-  // 2. Tarefas
+  // 2. Tarefas Fixas
   const { data: tarefasData } = await db
     .from('tarefas')
     .select('*')
@@ -326,7 +333,15 @@ async function carregarTodosDados() {
     .order('horario_inicio', { ascending: true });
   tarefas = tarefasData || [];
 
-  // 3. Histórico dos últimos 7 dias (cobre Hoje, Ontem e Relatório Semanal)
+  // 3. Missões Rápidas (a partir de ontem para frente)
+  const { data: rapidasData } = await db
+    .from('tarefas_rapidas')
+    .select('*')
+    .gte('data_alvo', ontem)
+    .order('criado_em', { ascending: true });
+  tarefasRapidas = rapidasData || [];
+
+  // 4. Histórico dos últimos 7 dias
   const { data: histSemanaData } = await db
     .from('historico_diario')
     .select('*')
@@ -336,14 +351,14 @@ async function carregarTodosDados() {
   historicoHoje = historicoSemana.filter((h) => h.data_execucao === hoje);
   historicoOntem = historicoSemana.filter((h) => h.data_execucao === ontem);
 
-  // 4. Diário de Sessões
+  // 5. Diário de Sessões
   const { data: diarioData } = await db
     .from('diario_sessoes')
     .select('*')
     .order('criado_em', { ascending: false });
   diarioSessoes = diarioData || [];
 
-  // 5. Recompensas
+  // 6. Recompensas
   const { data: recData } = await db
     .from('recompensas')
     .select('*')
@@ -351,6 +366,7 @@ async function carregarTodosDados() {
   recompensas = recData || [];
 
   renderizarHUD();
+  renderizarRapidas();
   renderizarTarefas();
   renderizarRecompensas();
 }
@@ -359,7 +375,6 @@ async function verificarIntegridadeOfensiva(hoje, ontem) {
   if (!perfil || !perfil.ultima_data_meta || perfil.ofensiva_dias <= 0) return;
   if (perfil.ultima_data_meta === hoje || perfil.ultima_data_meta === ontem) return;
 
-  // Perdeu o dia de ontem
   if ((perfil.escudos_ofensiva || 0) > 0) {
     const novosEscudos = perfil.escudos_ofensiva - 1;
     await db
@@ -379,7 +394,225 @@ async function verificarIntegridadeOfensiva(hoje, ontem) {
 }
 
 // =========================================================
-// 5. HUD, PATENTES, OFENSIVA E META DIÁRIA
+// 5. MISSÕES RÁPIDAS DO DIA (SEM HORÁRIO / AVULSAS)
+// =========================================================
+const ICONES_CATEGORIA = {
+  Casa: '🏠',
+  Pessoal: '👤',
+  Trabalho: '💼',
+  Estudos: '📚',
+  Exercícios: '💪',
+  Hábito: '🌱'
+};
+
+function renderizarRapidas() {
+  const hoje = getDataOffsetISO(0);
+  const ontem = getDataOffsetISO(-1);
+  const amanha = getDataOffsetISO(1);
+
+  // Banner de pendências de ontem
+  const pendentesOntem = tarefasRapidas.filter((r) => r.data_alvo === ontem && !r.concluida);
+  const bannerOntem = document.getElementById('banner-pendencias-ontem');
+  if (pendentesOntem.length > 0) {
+    document.getElementById('texto-pendencias-ontem').textContent =
+      `⏳ Você deixou ${pendentesOntem.length} missão(ões) rápida(s) pendente(s) ontem. Deseja jogar para hoje?`;
+    bannerOntem.classList.remove('oculto');
+  } else {
+    bannerOntem.classList.add('oculto');
+  }
+
+  // Lista exibida: Hoje + Amanhã (ou Ontem se o filtro Ontem estiver selecionado)
+  const ehOntem = filtroDia === 'ONTEM';
+  document.getElementById('rapidas-data-label').textContent = ehOntem ? 'Ontem' : 'Hoje & Amanhã';
+
+  const listaExibida = tarefasRapidas.filter((r) => {
+    const passaData = ehOntem ? r.data_alvo === ontem : (r.data_alvo === hoje || r.data_alvo === amanha);
+    const passaCat = filtroCategoria === 'TODAS' || r.categoria === filtroCategoria;
+    return passaData && passaCat;
+  });
+
+  const doDiaRef = tarefasRapidas.filter((r) => r.data_alvo === (ehOntem ? ontem : hoje));
+  const concluidasRef = doDiaRef.filter((r) => r.concluida).length;
+  document.getElementById('rapidas-contador').textContent = `${concluidasRef}/${doDiaRef.length}`;
+
+  const container = document.getElementById('lista-rapidas');
+  if (listaExibida.length === 0) {
+    container.innerHTML = `<p style="color:#64748b;font-size:0.82rem;">Nenhuma missão rápida avulsa cadastrada.</p>`;
+    return;
+  }
+
+  container.innerHTML = listaExibida.map((r) => {
+    const tagPrazo = r.data_alvo === amanha ? ' • 📅 Amanhã' : '';
+    const iconeCat = ICONES_CATEGORIA[r.categoria] || '⚡';
+    return `
+      <div class="rapida-item ${r.concluida ? 'concluida' : ''}">
+        <div class="rapida-esq">
+          <button class="check-rapida" onclick="alternarRapida('${r.id}')" title="Concluir missão rápida">
+            ${r.concluida ? '✓' : ''}
+          </button>
+          <div>
+            <div class="rapida-texto">${escaparHTML(r.titulo)}</div>
+            <div class="rapida-tags">${iconeCat} ${r.categoria} • ⚡ +${r.xp_recompensa} XP • 🪙 +${r.moedas_recompensa}${tagPrazo}</div>
+          </div>
+        </div>
+        <button class="btn-icone" onclick="excluirRapida('${r.id}')" title="Excluir missão" style="width:28px;height:28px;font-size:0.8rem;">🗑️</button>
+      </div>
+    `;
+  }).join('');
+}
+
+document.getElementById('form-rapida').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const titulo = document.getElementById('rapida-titulo').value.trim();
+  const categoria = document.getElementById('rapida-categoria').value;
+  const quando = document.getElementById('rapida-quando').value;
+  if (!titulo) return;
+
+  const dataAlvo = quando === 'AMANHA' ? getDataOffsetISO(1) : getDataOffsetISO(0);
+
+  const { data: nova, error } = await db
+    .from('tarefas_rapidas')
+    .insert({
+      user_id: usuarioAtual.id,
+      titulo,
+      categoria,
+      data_alvo: dataAlvo,
+      xp_recompensa: 10,
+      moedas_recompensa: 3
+    })
+    .select()
+    .single();
+
+  if (error) {
+    mostrarToast('Erro ao adicionar missão: ' + error.message, '#ef4444');
+    return;
+  }
+
+  if (nova) tarefasRapidas.push(nova);
+  document.getElementById('rapida-titulo').value = '';
+  renderizarHUD();
+  renderizarRapidas();
+  mostrarToast(`⚡ Missão rápida adicionada (${quando === 'AMANHA' ? 'Amanhã' : 'Hoje'})!`);
+});
+
+async function alternarRapida(rapidaId) {
+  const item = tarefasRapidas.find((r) => r.id === rapidaId);
+  if (!item) return;
+
+  const vaiConcluir = !item.concluida;
+  const deltaXP = vaiConcluir ? item.xp_recompensa : -item.xp_recompensa;
+  const deltaMoedas = vaiConcluir ? item.moedas_recompensa : -item.moedas_recompensa;
+
+  await db.from('tarefas_rapidas').update({ concluida: vaiConcluir }).eq('id', rapidaId);
+  item.concluida = vaiConcluir;
+
+  const novoXP = Math.max(0, (perfil.xp_total || 0) + deltaXP);
+  const novasMoedas = Math.max(0, (perfil.moedas || 0) + deltaMoedas);
+  let novaOfensiva = perfil.ofensiva_dias || 0;
+  let ultimaDataMeta = perfil.ultima_data_meta;
+
+  const dataRef = item.data_alvo;
+  const xpTotalData = calcularXPDoDia(dataRef);
+
+  if (vaiConcluir && xpTotalData >= perfil.meta_xp_diaria && ultimaDataMeta !== dataRef) {
+    novaOfensiva += 1;
+    ultimaDataMeta = dataRef;
+    mostrarToast(`🔥 META BATIDA! Ofensiva: ${novaOfensiva} dias!`);
+  } else if (vaiConcluir) {
+    mostrarToast(`⚡ +${item.xp_recompensa} XP e +${item.moedas_recompensa} moedas!`);
+  }
+
+  await db
+    .from('perfil_usuario')
+    .update({
+      xp_total: novoXP,
+      moedas: novasMoedas,
+      ofensiva_dias: novaOfensiva,
+      ultima_data_meta: ultimaDataMeta
+    })
+    .eq('id', usuarioAtual.id);
+
+  perfil.xp_total = novoXP;
+  perfil.moedas = novasMoedas;
+  perfil.ofensiva_dias = novaOfensiva;
+  perfil.ultima_data_meta = ultimaDataMeta;
+
+  renderizarHUD();
+  renderizarRapidas();
+  renderizarRecompensas();
+}
+
+async function excluirRapida(rapidaId) {
+  await db.from('tarefas_rapidas').delete().eq('id', rapidaId);
+  tarefasRapidas = tarefasRapidas.filter((r) => r.id !== rapidaId);
+  renderizarHUD();
+  renderizarRapidas();
+}
+
+async function moverRapidasOntemParaHoje() {
+  const ontem = getDataOffsetISO(-1);
+  const hoje = getDataOffsetISO(0);
+  const pendentes = tarefasRapidas.filter((r) => r.data_alvo === ontem && !r.concluida);
+
+  for (const r of pendentes) {
+    await db.from('tarefas_rapidas').update({ data_alvo: hoje }).eq('id', r.id);
+    r.data_alvo = hoje;
+  }
+
+  renderizarHUD();
+  renderizarRapidas();
+  mostrarToast('➡️ Pendências de ontem movidas para Hoje!');
+}
+
+async function limparRapidasOntem() {
+  const ontem = getDataOffsetISO(-1);
+  const pendentes = tarefasRapidas.filter((r) => r.data_alvo === ontem && !r.concluida);
+
+  for (const r of pendentes) {
+    await db.from('tarefas_rapidas').delete().eq('id', r.id);
+  }
+  tarefasRapidas = tarefasRapidas.filter((r) => !(r.data_alvo === ontem && !r.concluida));
+  renderizarRapidas();
+  mostrarToast('Pendências de ontem descartadas.', '#94a3b8');
+}
+
+function abrirModalFechamentoRapidas(pendentesHoje) {
+  document.getElementById('fechamento-rapidas-texto').textContent =
+    `Faltam menos de 30 min para a meia-noite e você ainda tem ${pendentesHoje.length} missão(ões) rápida(s) pendente(s):`;
+  document.getElementById('fechamento-rapidas-lista').innerHTML = pendentesHoje
+    .map((r) => `<div class="sessao-item">⚡ ${escaparHTML(r.titulo)} (${r.categoria})</div>`)
+    .join('');
+  document.getElementById('modal-fechamento-rapidas').classList.remove('oculto');
+}
+
+async function concluirTodasRapidasHoje() {
+  const hoje = getDataOffsetISO(0);
+  const pendentes = tarefasRapidas.filter((r) => r.data_alvo === hoje && !r.concluida);
+  for (const r of pendentes) {
+    await alternarRapida(r.id);
+  }
+  fecharModal('modal-fechamento-rapidas');
+  mostrarToast('✅ Todas as missões rápidas de hoje foram concluídas!');
+}
+
+async function adiarRapidasParaAmanha() {
+  const hoje = getDataOffsetISO(0);
+  const amanha = getDataOffsetISO(1);
+  const pendentes = tarefasRapidas.filter((r) => r.data_alvo === hoje && !r.concluida);
+
+  for (const r of pendentes) {
+    await db.from('tarefas_rapidas').update({ data_alvo: amanha }).eq('id', r.id);
+    r.data_alvo = amanha;
+  }
+
+  fecharModal('modal-fechamento-rapidas');
+  renderizarHUD();
+  renderizarRapidas();
+  mostrarToast('➡️ Missões pendentes jogadas para Amanhã!');
+}
+
+// =========================================================
+// 6. HUD, PATENTES, OFENSIVA E META DIÁRIA
 // =========================================================
 function getPatentePorNivel(nivel) {
   if (nivel >= 25) return 'Lenda da Disciplina';
@@ -388,6 +621,15 @@ function getPatentePorNivel(nivel) {
   if (nivel >= 5) return 'Estrategista';
   if (nivel >= 2) return 'Constante';
   return 'Iniciante';
+}
+
+function calcularXPDoDia(dataISO) {
+  const histLista = dataISO === getDataOffsetISO(-1) ? historicoOntem : historicoHoje;
+  const xpFixas = histLista.reduce((acc, item) => acc + (item.concluida ? item.xp_ganho : 0), 0);
+  const xpRapidas = tarefasRapidas
+    .filter((r) => r.data_alvo === dataISO && r.concluida)
+    .reduce((acc, r) => acc + (r.xp_recompensa || 0), 0);
+  return xpFixas + xpRapidas;
 }
 
 function renderizarHUD() {
@@ -408,10 +650,10 @@ function renderizarHUD() {
   document.getElementById('hud-escudos').textContent = perfil.escudos_ofensiva || 0;
   document.getElementById('hud-moedas').textContent = perfil.moedas || 0;
 
-  const listaHistAtiva = filtroDia === 'ONTEM' ? historicoOntem : historicoHoje;
+  const dataRef = filtroDia === 'ONTEM' ? getDataOffsetISO(-1) : getDataOffsetISO(0);
   document.getElementById('label-data-ativa').textContent = filtroDia === 'ONTEM' ? 'Ontem' : 'Hoje';
 
-  const xpDia = listaHistAtiva.reduce((acc, item) => acc + (item.concluida ? item.xp_ganho : 0), 0);
+  const xpDia = calcularXPDoDia(dataRef);
   const metaAlvo = perfil.meta_xp_diaria || 300;
   const pctMeta = Math.min(100, Math.round((xpDia / metaAlvo) * 100));
 
@@ -440,7 +682,7 @@ document.getElementById('meta-xp-alvo').addEventListener('click', async () => {
 });
 
 // =========================================================
-// 6. RENDERIZAÇÃO E GESTÃO DE TAREFAS
+// 7. RENDERIZAÇÃO E GESTÃO DE TAREFAS FIXAS
 // =========================================================
 function somarMinutosHorario(horarioStr, minutosAdd) {
   const [h, m] = horarioStr.split(':').map(Number);
@@ -468,7 +710,7 @@ function renderizarTarefas() {
   });
 
   if (filtradas.length === 0) {
-    container.innerHTML = `<p class="carregando" style="text-align:center;color:#94a3b8;padding:24px;">Nenhuma tarefa encontrada para este filtro. Clique em <strong>+ Nova Tarefa</strong> para começar!</p>`;
+    container.innerHTML = `<p class="carregando" style="text-align:center;color:#94a3b8;padding:24px;">Nenhuma tarefa fixa encontrada para este filtro. Clique em <strong>+ Nova Tarefa</strong> para começar!</p>`;
     return;
   }
 
@@ -480,7 +722,6 @@ function renderizarTarefas() {
     const inicioFmt = t.horario_inicio.slice(0, 5);
     const fimFmt = somarMinutosHorario(inicioFmt, t.duracao_minutos);
 
-    // Verifica se começa nos próximos 15 minutos
     const [h, m] = inicioFmt.split(':').map(Number);
     const diffMin = h * 60 + m - minutosAgora;
     const emBreve = filtroDia === 'HOJE' && !concluida && diffMin > 0 && diffMin <= 15;
@@ -580,7 +821,6 @@ async function alternarConclusaoTarefa(tarefaId) {
     }
   }
 
-  // Bônus de Combo: verifica se fechou 100% das tarefas do dia
   const diaSemanaAlvo = ehOntem ? getDiaSemanaOffset(-1) : getDiaSemanaOffset(0);
   const tarefasDoDia = tarefas.filter((t) => t.dias_semana.includes(diaSemanaAlvo));
   const todasConcluidas =
@@ -594,7 +834,7 @@ async function alternarConclusaoTarefa(tarefaId) {
   let novaOfensiva = perfil.ofensiva_dias || 0;
   let ultimaDataMeta = perfil.ultima_data_meta;
 
-  const xpDiaAtual = listaHistAlvo.reduce((acc, h) => acc + (h.concluida ? h.xp_ganho : 0), 0);
+  const xpDiaAtual = calcularXPDoDia(dataAlvo);
   if (vaiConcluir && xpDiaAtual >= perfil.meta_xp_diaria && ultimaDataMeta !== dataAlvo) {
     novaOfensiva += 1;
     ultimaDataMeta = dataAlvo;
@@ -630,7 +870,7 @@ async function alternarConclusaoTarefa(tarefaId) {
 }
 
 // =========================================================
-// 7. DIÁRIO DE BORDO (RESUMO DA SESSÃO E HISTÓRICO)
+// 8. DIÁRIO DE BORDO (RESUMO DA SESSÃO E HISTÓRICO)
 // =========================================================
 function abrirModalDiario(tarefaId, acabouDeConcluir = false) {
   const tarefa = tarefas.find((t) => t.id === tarefaId);
@@ -691,14 +931,17 @@ document.getElementById('form-diario').addEventListener('submit', async (e) => {
 });
 
 // =========================================================
-// 8. RELATÓRIO SEMANAL & EXPORTAÇÃO DO DIÁRIO
+// 9. RELATÓRIO SEMANAL & EXPORTAÇÃO DO DIÁRIO
 // =========================================================
 function abrirModalRelatorio() {
   const concluidasSemana = historicoSemana.filter((h) => h.concluida);
-  const xpSemana = concluidasSemana.reduce((acc, h) => acc + (h.xp_ganho || 0), 0);
+  const rapidasConcluidas = tarefasRapidas.filter((r) => r.concluida);
+  const xpSemana =
+    concluidasSemana.reduce((acc, h) => acc + (h.xp_ganho || 0), 0) +
+    rapidasConcluidas.reduce((acc, r) => acc + (r.xp_recompensa || 0), 0);
 
   let minutosTotais = 0;
-  const porCategoria = { Estudos: 0, Exercícios: 0, Trabalho: 0, Hábito: 0 };
+  const porCategoria = { Estudos: 0, Exercícios: 0, Trabalho: 0, Hábito: 0, Casa: 0, Pessoal: 0 };
 
   concluidasSemana.forEach((h) => {
     const t = tarefas.find((item) => item.id === h.tarefa_id);
@@ -713,12 +956,12 @@ function abrirModalRelatorio() {
   const horasFmt = `${Math.floor(minutosTotais / 60)}h ${minutosTotais % 60}m`;
 
   document.getElementById('conteudo-relatorio').innerHTML = `
-    <div class="rel-box"><small>Tarefas Concluídas (7d)</small><strong>${concluidasSemana.length}</strong></div>
+    <div class="rel-box"><small>Tarefas Fixas (7d)</small><strong>${concluidasSemana.length}</strong></div>
+    <div class="rel-box"><small>Missões Rápidas</small><strong>${rapidasConcluidas.length}</strong></div>
     <div class="rel-box"><small>Tempo Total Focado</small><strong>${horasFmt}</strong></div>
-    <div class="rel-box"><small>XP Ganho na Semana</small><strong>${xpSemana} XP</strong></div>
+    <div class="rel-box"><small>XP Acumulado</small><strong>${xpSemana} XP</strong></div>
     <div class="rel-box"><small>📚 Estudos</small><strong>${porCategoria.Estudos} min</strong></div>
     <div class="rel-box"><small>💪 Exercícios</small><strong>${porCategoria.Exercícios} min</strong></div>
-    <div class="rel-box"><small>💼 Trabalho / 🌱 Hábito</small><strong>${porCategoria.Trabalho + porCategoria.Hábito} min</strong></div>
   `;
 
   document.getElementById('modal-relatorio').classList.remove('oculto');
@@ -748,7 +991,7 @@ function exportarDiarioTXT() {
 }
 
 // =========================================================
-// 9. MODO IMPREVISTO (+15m / +30m NAS PENDENTES DE HOJE)
+// 10. MODO IMPREVISTO (+15m / +30m NAS PENDENTES DE HOJE)
 // =========================================================
 async function empurrarAgenda(minutos) {
   const diaHoje = getDiaSemanaOffset(0);
@@ -774,7 +1017,7 @@ async function empurrarAgenda(minutos) {
 }
 
 // =========================================================
-// 10. MODAL CRIAR / EDITAR TAREFA
+// 11. MODAL CRIAR / EDITAR TAREFA
 // =========================================================
 document.getElementById('btn-nova-tarefa').addEventListener('click', () => {
   document.getElementById('modal-tarefa-titulo').textContent = 'Nova Tarefa';
@@ -854,7 +1097,7 @@ function fecharModal(id) {
 }
 
 // =========================================================
-// 11. FILTROS POR DIA E CATEGORIA
+// 12. FILTROS POR DIA E CATEGORIA
 // =========================================================
 document.querySelectorAll('.filtro-dia').forEach((btn) => {
   btn.addEventListener('click', () => {
@@ -862,6 +1105,7 @@ document.querySelectorAll('.filtro-dia').forEach((btn) => {
     btn.classList.add('ativo');
     filtroDia = btn.dataset.dia;
     renderizarHUD();
+    renderizarRapidas();
     renderizarTarefas();
   });
 });
@@ -871,12 +1115,13 @@ document.querySelectorAll('.filtro-cat').forEach((btn) => {
     document.querySelectorAll('.filtro-cat').forEach((b) => b.classList.remove('ativo'));
     btn.classList.add('ativo');
     filtroCategoria = btn.dataset.cat;
+    renderizarRapidas();
     renderizarTarefas();
   });
 });
 
 // =========================================================
-// 12. CRONÔMETRO POMODORO INTEGRADO
+// 13. CRONÔMETRO POMODORO INTEGRADO
 // =========================================================
 function atualizarDisplayPomodoro() {
   const min = String(Math.floor(pomoSegundos / 60)).padStart(2, '0');
@@ -976,7 +1221,7 @@ async function concluirCicloPomodoro() {
 }
 
 // =========================================================
-// 13. LOJA DE RECOMPENSAS E ESCUDO DE OFENSIVA
+// 14. LOJA DE RECOMPENSAS E ESCUDO DE OFENSIVA
 // =========================================================
 async function comprarEscudoOfensiva() {
   const custo = 100;
