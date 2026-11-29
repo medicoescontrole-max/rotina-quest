@@ -24,14 +24,14 @@ body {
   background: var(--bg);
   color: var(--texto);
   min-height: 100vh;
-  padding-bottom: 50px;
+  padding-bottom: 60px;
 }
 
 .oculto {
   display: none !important;
 }
 
-/* TELA DE LOGIN */
+/* TELA DE LOGIN / CADASTRO */
 .login-wrapper {
   min-height: 100vh;
   display: flex;
@@ -60,7 +60,40 @@ body {
   color: var(--texto-sec);
   font-size: 0.9rem;
   text-align: center;
-  margin-bottom: 24px;
+  margin-bottom: 18px;
+}
+
+.auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 14px;
+  background: #0f172a;
+  padding: 5px;
+  border-radius: 10px;
+  border: 1px solid var(--borda);
+}
+
+.auth-tab {
+  background: transparent;
+  color: var(--texto-sec);
+  padding: 8px;
+  font-size: 0.85rem;
+  border-radius: 8px;
+}
+
+.auth-tab.ativo {
+  background: var(--primario);
+  color: #fff;
+}
+
+.btn-link-auth {
+  background: transparent;
+  color: #93c5fd;
+  font-size: 0.82rem;
+  width: 100%;
+  margin-top: 12px;
+  text-decoration: underline;
 }
 
 label {
@@ -93,6 +126,12 @@ input:focus, select:focus, textarea:focus {
   font-size: 0.85rem !important;
 }
 
+.sucesso-msg {
+  color: var(--sucesso) !important;
+  margin-top: 12px !important;
+  font-size: 0.85rem !important;
+}
+
 /* BOTÕES */
 button {
   cursor: pointer;
@@ -106,7 +145,7 @@ button {
   background: var(--primario);
   color: white;
   padding: 11px 18px;
-  font-size: 0.95rem;
+  font-size: 0.92rem;
 }
 
 .btn-primario:hover {
@@ -161,7 +200,7 @@ button {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 16px;
+  gap: 14px;
   flex-wrap: wrap;
 }
 
@@ -173,13 +212,28 @@ button {
   min-width: 240px;
 }
 
+.nivel-patente-grupo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
 .badge-nivel {
   background: linear-gradient(135deg, var(--primario), #8b5cf6);
-  padding: 8px 14px;
-  border-radius: 12px;
+  padding: 6px 12px;
+  border-radius: 10px;
   font-weight: 800;
-  font-size: 0.95rem;
+  font-size: 0.9rem;
   white-space: nowrap;
+}
+
+.badge-patente {
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #a5b4fc;
 }
 
 .xp-info {
@@ -197,21 +251,38 @@ button {
 .status-pills {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .pill {
   background: #0f172a;
   border: 1px solid var(--borda);
-  padding: 7px 12px;
+  padding: 6px 11px;
   border-radius: 999px;
-  font-size: 0.85rem;
+  font-size: 0.82rem;
   font-weight: 700;
+}
+
+.pill.alerta-btn {
+  color: #fde68a;
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+.pill.alerta-btn.ativo {
+  background: rgba(16, 185, 129, 0.18);
+  border-color: var(--sucesso);
+  color: #6ee7b7;
 }
 
 .pill.fogo {
   border-color: rgba(249, 115, 22, 0.4);
   color: #fdba74;
+}
+
+.pill.escudo {
+  border-color: rgba(56, 189, 248, 0.4);
+  color: #7dd3fc;
 }
 
 .pill.moeda {
@@ -348,6 +419,12 @@ button {
   gap: 10px;
 }
 
+.acoes-esquerda {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .imprevisto-grupo {
   display: flex;
   align-items: center;
@@ -399,6 +476,11 @@ button {
   flex-direction: column;
   gap: 10px;
   transition: transform 0.15s ease, opacity 0.2s ease;
+}
+
+.tarefa-item.em-breve {
+  border-color: var(--ouro);
+  box-shadow: 0 0 14px rgba(245, 158, 11, 0.22);
 }
 
 .tarefa-topo-row {
@@ -460,6 +542,16 @@ button {
   font-size: 0.8rem;
   color: #93c5fd;
   font-weight: 700;
+}
+
+.badge-aviso-15m {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fcd34d;
+  border: 1px solid rgba(245, 158, 11, 0.5);
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  margin-left: 6px;
 }
 
 .tarefa-titulo {
@@ -551,11 +643,31 @@ button {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
   margin-bottom: 16px;
 }
 
 .loja-header h2 {
   font-size: 1.15rem;
+}
+
+.loja-acoes-topo {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.btn-escudo {
+  background: rgba(56, 189, 248, 0.15);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #7dd3fc;
+  padding: 8px 12px;
+  font-size: 0.82rem;
+}
+
+.btn-escudo:hover {
+  background: rgba(56, 189, 248, 0.28);
 }
 
 .grid-recompensas {
@@ -608,6 +720,34 @@ button {
   background: #334155;
   color: #64748b;
   cursor: not-allowed;
+}
+
+/* RELATÓRIO SEMANAL */
+.relatorio-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.rel-box {
+  background: #0f172a;
+  border: 1px solid var(--borda);
+  border-radius: 12px;
+  padding: 12px;
+}
+
+.rel-box small {
+  color: var(--texto-sec);
+  font-size: 0.78rem;
+  display: block;
+}
+
+.rel-box strong {
+  font-size: 1.25rem;
+  color: #fff;
+  display: block;
+  margin-top: 4px;
 }
 
 /* MODAIS */
@@ -724,7 +864,32 @@ button {
   margin-bottom: 4px;
 }
 
-/* TOAST FLUTUANTE */
+/* BANNER UPDATE PWA & TOAST */
+.banner-update {
+  position: fixed;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #312e81;
+  border: 1px solid #6366f1;
+  color: #fff;
+  padding: 10px 16px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.85rem;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+  z-index: 95;
+}
+
+.banner-update button {
+  background: #6366f1;
+  color: #fff;
+  padding: 5px 12px;
+  font-size: 0.8rem;
+}
+
 .toast {
   position: fixed;
   bottom: 24px;
