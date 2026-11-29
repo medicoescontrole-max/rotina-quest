@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rotina-quest-v2';
+const CACHE_NAME = 'rotina-quest-v3';
 const ASSETS = [
   './',
   './index.html',
