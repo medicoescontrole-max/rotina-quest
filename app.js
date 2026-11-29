@@ -656,16 +656,24 @@ function renderizarRecompensas() {
   const grid = document.getElementById('lista-recompensas');
   const saldo = perfil ? perfil.moedas : 0;
 
+  if (recompensas.length === 0) {
+    grid.innerHTML = `<p style="color:#94a3b8;font-size:0.88rem;">Nenhum prêmio cadastrado. Clique em <strong>+ Criar Prêmio</strong> para adicionar o seu!</p>`;
+    return;
+  }
+
   grid.innerHTML = recompensas.map((r) => {
     const podeComprar = saldo >= r.custo_moedas;
     return `
       <div class="rec-card">
-        <div class="rec-topo">
-          <span class="rec-icone">${r.icone}</span>
-          <div>
-            <div class="rec-titulo">${escaparHTML(r.titulo)}</div>
-            <small style="color:#94a3b8;">Resgatado: ${r.vezes_resgatada || 0}x</small>
+        <div class="rec-topo" style="justify-content:space-between;">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span class="rec-icone">${r.icone}</span>
+            <div>
+              <div class="rec-titulo">${escaparHTML(r.titulo)}</div>
+              <small style="color:#94a3b8;">Resgatado: ${r.vezes_resgatada || 0}x</small>
+            </div>
           </div>
+          <button class="btn-icone" onclick="excluirRecompensa('${r.id}')" title="Excluir prêmio" style="width:28px;height:28px;font-size:0.8rem;">🗑️</button>
         </div>
         <div class="rec-rodape">
           <span style="color:#fcd34d;font-weight:700;">🪙 ${r.custo_moedas}</span>
@@ -676,6 +684,13 @@ function renderizarRecompensas() {
       </div>
     `;
   }).join('');
+}
+
+async function excluirRecompensa(recId) {
+  if (!confirm('Deseja excluir este prêmio da loja?')) return;
+  await db.from('recompensas').delete().eq('id', recId);
+  mostrarToast('Prêmio excluído.', '#ef4444');
+  await carregarTodosDados();
 }
 
 async function resgatarRecompensa(recId) {
