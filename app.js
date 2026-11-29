@@ -155,8 +155,9 @@ function verificarAlertasAgendados() {
   const diaHoje = getDiaSemanaOffset(0);
   const minutosAgora = agora.getHours() * 60 + agora.getMinutes();
 
-  // 1. Alertas das tarefas fixas com horário marcado (15 min antes e na hora exata)
+  // 1. Alertas das tarefas fixas ativas com horário marcado (15 min antes e na hora exata)
   tarefas.forEach((t) => {
+    if (!t.ativa) return;
     if (!t.dias_semana.includes(diaHoje)) return;
 
     const regHoje = historicoHoje.find((h) => h.tarefa_id === t.id);
@@ -325,11 +326,10 @@ async function carregarTodosDados() {
 
   await verificarIntegridadeOfensiva(hoje, ontem);
 
-  // 2. Tarefas Fixas
+  // 2. Tarefas Fixas (carrega ativas e arquivadas para manter o histórico intacto)
   const { data: tarefasData } = await db
     .from('tarefas')
     .select('*')
-    .eq('ativa', true)
     .order('horario_inicio', { ascending: true });
   tarefas = tarefasData || [];
 
@@ -699,11 +699,20 @@ function renderizarTarefas() {
   const agora = new Date();
   const minutosAgora = agora.getHours() * 60 + agora.getMinutes();
 
+  const listaHistRef = filtroDia === 'ONTEM' ? historicoOntem : historicoHoje;
+
   const filtradas = tarefas.filter((t) => {
+    const jaConcluidaNoDia =
+      (filtroDia === 'HOJE' || filtroDia === 'ONTEM') &&
+      listaHistRef.some((h) => h.tarefa_id === t.id && h.concluida);
+
+    // Exibe apenas tarefas ativas, ou arquivadas que foram concluídas naquele dia específico
+    if (!t.ativa && !jaConcluidaNoDia) return false;
+
     const passaDia =
       filtroDia === 'TODOS' ||
-      (filtroDia === 'HOJE' && t.dias_semana.includes(diaHoje)) ||
-      (filtroDia === 'ONTEM' && t.dias_semana.includes(diaOntem)) ||
+      (filtroDia === 'HOJE' && (t.dias_semana.includes(diaHoje) || jaConcluidaNoDia)) ||
+      (filtroDia === 'ONTEM' && (t.dias_semana.includes(diaOntem) || jaConcluidaNoDia)) ||
       t.dias_semana.includes(filtroDia);
     const passaCat = filtroCategoria === 'TODAS' || t.categoria === filtroCategoria;
     return passaDia && passaCat;
@@ -714,8 +723,6 @@ function renderizarTarefas() {
     return;
   }
 
-  const listaHistRef = filtroDia === 'ONTEM' ? historicoOntem : historicoHoje;
-
   container.innerHTML = filtradas.map((t) => {
     const reg = listaHistRef.find((h) => h.tarefa_id === t.id);
     const concluida = reg && reg.concluida;
@@ -724,10 +731,14 @@ function renderizarTarefas() {
 
     const [h, m] = inicioFmt.split(':').map(Number);
     const diffMin = h * 60 + m - minutosAgora;
-    const emBreve = filtroDia === 'HOJE' && !concluida && diffMin > 0 && diffMin <= 15;
+    const emBreve = filtroDia === 'HOJE' && t.ativa && !concluida && diffMin > 0 && diffMin <= 15;
 
     const badgeEmBreveHTML = emBreve
       ? `<span class="badge-aviso-15m">🔔 Em ${diffMin} min</span>`
+      : '';
+
+    const badgeArquivadaHTML = !t.ativa
+      ? `<span class="badge-aviso-15m" style="background:rgba(148,163,184,0.2);color:#cbd5e1;border-color:#475569;">📦 Arquivada</span>`
       : '';
 
     const ultimoDiario = diarioSessoes.find((d) => d.tarefa_id === t.id);
@@ -757,7 +768,7 @@ function renderizarTarefas() {
               ${concluida ? '✓' : ''}
             </button>
             <div class="tarefa-info">
-              <span class="tarefa-horario">⏰ ${inicioFmt} – ${fimFmt} (${t.duracao_minutos} min) ${badgeEmBreveHTML}</span>
+              <span class="tarefa-horario">⏰ ${inicioFmt} – ${fimFmt} (${t.duracao_minutos} min) ${badgeEmBreveHTML} ${badgeArquivadaHTML}</span>
               <span class="tarefa-titulo">${escaparHTML(t.titulo)}</span>
               <div class="tarefa-meta">
                 <span>📁 ${t.categoria}</span>
@@ -771,9 +782,9 @@ function renderizarTarefas() {
           <div class="tarefa-acoes">
             ${botaoLinkHTML}
             <button class="btn-icone" onclick="abrirModalDiario('${t.id}', false)" title="Abrir Diário de Bordo / Histórico">📖</button>
-            <button class="btn-icone" onclick="selecionarTarefaPomodoro('${t.id}')" title="Focar com Pomodoro">🍅</button>
-            <button class="btn-icone" onclick="abrirModalEditarTarefa('${t.id}')" title="Editar horário ou dados">✏️</button>
-            <button class="btn-icone" onclick="excluirTarefa('${t.id}')" title="Excluir tarefa">🗑️</button>
+            ${t.ativa ? `<button class="btn-icone" onclick="selecionarTarefaPomodoro('${t.id}')" title="Focar com Pomodoro">🍅</button>` : ''}
+            ${t.ativa ? `<button class="btn-icone" onclick="abrirModalEditarTarefa('${t.id}')" title="Editar horário ou dados">✏️</button>` : ''}
+            ${t.ativa ? `<button class="btn-icone" onclick="excluirTarefa('${t.id}')" title="Arquivar tarefa (mantém histórico)">🗑️</button>` : ''}
           </div>
         </div>
         ${blocoDetalhesHTML}
@@ -822,7 +833,7 @@ async function alternarConclusaoTarefa(tarefaId) {
   }
 
   const diaSemanaAlvo = ehOntem ? getDiaSemanaOffset(-1) : getDiaSemanaOffset(0);
-  const tarefasDoDia = tarefas.filter((t) => t.dias_semana.includes(diaSemanaAlvo));
+  const tarefasDoDia = tarefas.filter((t) => t.ativa && t.dias_semana.includes(diaSemanaAlvo));
   const todasConcluidas =
     tarefasDoDia.length > 1 &&
     tarefasDoDia.every((t) => listaHistAlvo.some((h) => h.tarefa_id === t.id && h.concluida));
@@ -997,7 +1008,7 @@ async function empurrarAgenda(minutos) {
   const diaHoje = getDiaSemanaOffset(0);
   const pendentesHoje = tarefas.filter((t) => {
     const reg = historicoHoje.find((h) => h.tarefa_id === t.id);
-    return t.dias_semana.includes(diaHoje) && !(reg && reg.concluida);
+    return t.ativa && t.dias_semana.includes(diaHoje) && !(reg && reg.concluida);
   });
 
   if (pendentesHoje.length === 0) {
@@ -1086,9 +1097,9 @@ document.getElementById('form-tarefa').addEventListener('submit', async (e) => {
 });
 
 async function excluirTarefa(tarefaId) {
-  if (!confirm('Deseja realmente excluir esta tarefa?')) return;
-  await db.from('tarefas').delete().eq('id', tarefaId);
-  mostrarToast('Tarefa excluída.', '#ef4444');
+  if (!confirm('Deseja encerrar/arquivar esta tarefa? Seu histórico de XP e sessões anteriores será preservado.')) return;
+  await db.from('tarefas').update({ ativa: false }).eq('id', tarefaId);
+  mostrarToast('Tarefa arquivada (histórico preservado).', '#94a3b8');
   await carregarTodosDados();
 }
 
