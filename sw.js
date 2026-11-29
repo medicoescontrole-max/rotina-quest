@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rotina-quest-v1';
+const CACHE_NAME = 'rotina-quest-v2';
 const ASSETS = [
   './',
   './index.html',
@@ -11,7 +11,12 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS))
   );
-  self.skipWaiting();
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.action === 'skipWaiting') {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('activate', (event) => {
