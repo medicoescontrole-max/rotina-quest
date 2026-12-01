@@ -6,7 +6,7 @@ const SUPABASE_KEY = 'sb_publishable_bNtMPfe1uOVtYYr8uPfUVg_kIdPej15';
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // =========================================================
-// 2. ESTADO GLOBAL DO APLICATIVO
+// 2. ESTADO GLOBAL E TEMAS DE CORES
 // =========================================================
 let usuarioAtual = null;
 let perfil = null;
@@ -22,6 +22,14 @@ let filtroDia = 'HOJE';
 let filtroCategoria = 'TODAS';
 let modoAuth = 'login';
 
+// Temas disponíveis: 'azul' (padrão), 'claro' (branco), 'esmeralda'
+const TEMAS_LISTA = [
+  { id: 'azul', rotulo: '🎨 Azul', metaCor: '#0f172a' },
+  { id: 'claro', rotulo: '☀️ Branco', metaCor: '#f8fafc' },
+  { id: 'esmeralda', rotulo: '🌲 Esmeralda', metaCor: '#071e1b' }
+];
+let temaAtual = localStorage.getItem('rotina_quest_tema') || 'azul';
+
 // Estado do Pomodoro
 let pomoSegundos = 25 * 60;
 let pomoModo = 'FOCO';
@@ -30,9 +38,33 @@ let pomoTarefaSelecionada = null;
 
 // Controle de alertas já disparados no dia
 const alertasDisparados = new Set();
-
 const DIAS_MAP = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sab'];
 
+function aplicarTema(temaId) {
+  const encontrado = TEMAS_LISTA.find((t) => t.id === temaId) || TEMAS_LISTA[0];
+  temaAtual = encontrado.id;
+  document.body.setAttribute('data-tema', temaAtual);
+  localStorage.setItem('rotina_quest_tema', temaAtual);
+
+  const btn = document.getElementById('btn-tema');
+  if (btn) btn.textContent = encontrado.rotulo;
+
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) metaTheme.setAttribute('content', encontrado.metaCor);
+}
+
+function alternarTema() {
+  const idx = TEMAS_LISTA.findIndex((t) => t.id === temaAtual);
+  const proximo = TEMAS_LISTA[(idx + 1) % TEMAS_LISTA.length];
+  aplicarTema(proximo.id);
+  mostrarToast(`Tema alterado para ${proximo.rotulo}`);
+}
+
+aplicarTema(temaAtual);
+
+// =========================================================
+// 3. UTILITÁRIOS DE DATA, HORÁRIO E CONTAGEM REGRESSIVA
+// =========================================================
 function getDataOffsetISO(diasOffset = 0) {
   const d = new Date();
   d.setDate(d.getDate() + diasOffset);
@@ -46,6 +78,28 @@ function getDiaSemanaOffset(diasOffset = 0) {
   const d = new Date();
   d.setDate(d.getDate() + diasOffset);
   return DIAS_MAP[d.getDay()];
+}
+
+function getDiaSemanaDeDataISO(dataISO) {
+  if (!dataISO) return null;
+  const [y, m, d] = dataISO.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  return DIAS_MAP[dt.getDay()];
+}
+
+function calcularDiferencaDiasISO(dataOrigemISO, dataDestinoISO) {
+  if (!dataOrigemISO || !dataDestinoISO) return 0;
+  const [y1, m1, d1] = dataOrigemISO.split('-').map(Number);
+  const [y2, m2, d2] = dataDestinoISO.split('-').map(Number);
+  const t1 = Date.UTC(y1, m1 - 1, d1);
+  const t2 = Date.UTC(y2, m2 - 1, d2);
+  return Math.round((t2 - t1) / 86400000);
+}
+
+function formatarDataCurtaBR(dataISO) {
+  if (!dataISO) return '';
+  const [, m, d] = dataISO.split('-');
+  return `${d}/${m}`;
 }
 
 function formatarDataHoraBR(isoStr) {
@@ -77,8 +131,87 @@ function mostrarToast(msg, cor = '#10b981') {
   setTimeout(() => toast.classList.add('oculto'), 3800);
 }
 
+function gerarSeloCronometroPrazo(tarefa, hojeISO) {
+  const inicio = tarefa.data_inicio || hojeISO;
+  const fim = tarefa.data_fim || null;
+
+  if (inicio > hojeISO) {
+    const faltam = calcularDiferencaDiasISO(hojeISO, inicio);
+    const txtDia = faltam === 1 ? 'amanhã' : `em ${faltam} dias`;
+    return `<span class="badge-prazo futuro">🗓️ Começa ${txtDia} (${formatarDataCurtaBR(inicio)})</span>`;
+  }
+
+  if (fim) {
+    const restantes = calcularDiferencaDiasISO(hojeISO, fim);
+    if (restantes > 1) {
+      return `<span class="badge-prazo">⏳ Faltam ${restantes} dias para o prazo (até ${formatarDataCurtaBR(fim)})</span>`;
+    }
+    if (restantes === 1) {
+      return `<span class="badge-prazo">⏳ Falta 1 dia para o prazo (${formatarDataCurtaBR(fim)})</span>`;
+    }
+    if (restantes === 0) {
+      return `<span class="badge-prazo">🔥 Último dia do prazo! (${formatarDataCurtaBR(fim)})</span>`;
+    }
+    return `<span class="badge-prazo vencido">⚠️ Prazo encerrado em ${formatarDataCurtaBR(fim)}</span>`;
+  }
+
+  return '';
+}
+
 // =========================================================
-// 3. MOTOR DE SOM E NOTIFICAÇÕES DE HORÁRIO / FECHAMENTO
+// 4. VALIDAÇÃO DE CONFLITO DE HORÁRIO E SOBREPOSIÇÃO
+// =========================================================
+function horarioParaMinutos(horarioStr) {
+  const [h, m] = horarioStr.slice(0, 5).split(':').map(Number);
+  return h * 60 + m;
+}
+
+function somarMinutosHorario(horarioStr, minutosAdd) {
+  const totalMin = (horarioParaMinutos(horarioStr) + minutosAdd + 1440) % 1440;
+  const novoH = String(Math.floor(totalMin / 60)).padStart(2, '0');
+  const novoM = String(totalMin % 60).padStart(2, '0');
+  return `${novoH}:${novoM}`;
+}
+
+function verificarConflitoHorario(candidata, ignorarId = null) {
+  const candInicio = horarioParaMinutos(candidata.horario_inicio);
+  const candFim = candInicio + Number(candidata.duracao_minutos);
+  const candDataIni = candidata.data_inicio || '1970-01-01';
+  const candDataFim = candidata.data_fim || '2999-12-31';
+
+  for (const t of tarefas) {
+    if (!t.ativa) continue;
+    if (ignorarId && t.id === ignorarId) continue;
+
+    // 1. Verifica se os períodos de vigência (data_inicio..data_fim) se cruzam
+    const tDataIni = t.data_inicio || '1970-01-01';
+    const tDataFim = t.data_fim || '2999-12-31';
+    const datasSeCruzam = candDataIni <= tDataFim && tDataIni <= candDataFim;
+    if (!datasSeCruzam) continue;
+
+    // 2. Verifica se compartilham algum dia da semana
+    const diasComuns = candidata.dias_semana.filter((d) => t.dias_semana.includes(d));
+    if (diasComuns.length === 0) continue;
+
+    // 3. Verifica sobreposição exata de minutos [inicio, fim)
+    const tInicio = horarioParaMinutos(t.horario_inicio);
+    const tFim = tInicio + Number(t.duracao_minutos);
+
+    if (candInicio < tFim && tInicio < candFim) {
+      const tIniFmt = t.horario_inicio.slice(0, 5);
+      const tFimFmt = somarMinutosHorario(tIniFmt, t.duracao_minutos);
+      return {
+        tarefa: t,
+        diasComuns,
+        faixaTexto: `${tIniFmt} – ${tFimFmt}`
+      };
+    }
+  }
+  return null;
+}
+
+// =========================================================
+// 5. MOTOR DE SOM E NOTIFICAÇÕES DE HORÁRIO / FECHAMENTO
 // =========================================================
 function tocarSomAlerta(tipo = 'aviso') {
   try {
@@ -155,16 +288,15 @@ function verificarAlertasAgendados() {
   const diaHoje = getDiaSemanaOffset(0);
   const minutosAgora = agora.getHours() * 60 + agora.getMinutes();
 
-  // 1. Alertas das tarefas fixas ativas com horário marcado (15 min antes e na hora exata)
   tarefas.forEach((t) => {
     if (!t.ativa) return;
+    if (t.data_inicio && t.data_inicio > hojeISO) return;
     if (!t.dias_semana.includes(diaHoje)) return;
 
     const regHoje = historicoHoje.find((h) => h.tarefa_id === t.id);
     if (regHoje && regHoje.concluida) return;
 
-    const [h, m] = t.horario_inicio.slice(0, 5).split(':').map(Number);
-    const minutosTarefa = h * 60 + m;
+    const minutosTarefa = horarioParaMinutos(t.horario_inicio);
     const diff = minutosTarefa - minutosAgora;
 
     const chave15 = `${hojeISO}-${t.id}-15m`;
@@ -186,7 +318,6 @@ function verificarAlertasAgendados() {
     }
   });
 
-  // 2. Alerta próximo à meia-noite (a partir de 23:30) se houver Missões Rápidas pendentes hoje
   const chaveMeiaNoite = `${hojeISO}-fechamento-rapidas`;
   if (minutosAgora >= 23 * 60 + 30 && !alertasDisparados.has(chaveMeiaNoite)) {
     const pendentesHoje = tarefasRapidas.filter((r) => r.data_alvo === hojeISO && !r.concluida);
@@ -208,7 +339,7 @@ function verificarAlertasAgendados() {
 setInterval(verificarAlertasAgendados, 20000);
 
 // =========================================================
-// 4. AUTENTICAÇÃO, CADASTRO E INICIALIZAÇÃO
+// 6. AUTENTICAÇÃO, CADASTRO E INICIALIZAÇÃO
 // =========================================================
 function alternarModoAuth(modo) {
   modoAuth = modo;
@@ -326,14 +457,14 @@ async function carregarTodosDados() {
 
   await verificarIntegridadeOfensiva(hoje, ontem);
 
-  // 2. Tarefas Fixas (carrega ativas e arquivadas para manter o histórico intacto)
+  // 2. Tarefas Fixas
   const { data: tarefasData } = await db
     .from('tarefas')
     .select('*')
     .order('horario_inicio', { ascending: true });
   tarefas = tarefasData || [];
 
-  // 3. Missões Rápidas (a partir de ontem para frente)
+  // 3. Missões Rápidas
   const { data: rapidasData } = await db
     .from('tarefas_rapidas')
     .select('*')
@@ -394,7 +525,7 @@ async function verificarIntegridadeOfensiva(hoje, ontem) {
 }
 
 // =========================================================
-// 5. MISSÕES RÁPIDAS DO DIA (SEM HORÁRIO / AVULSAS)
+// 7. MISSÕES RÁPIDAS DO DIA (SEM HORÁRIO / AVULSAS)
 // =========================================================
 const ICONES_CATEGORIA = {
   Casa: '🏠',
@@ -410,7 +541,6 @@ function renderizarRapidas() {
   const ontem = getDataOffsetISO(-1);
   const amanha = getDataOffsetISO(1);
 
-  // Banner de pendências de ontem
   const pendentesOntem = tarefasRapidas.filter((r) => r.data_alvo === ontem && !r.concluida);
   const bannerOntem = document.getElementById('banner-pendencias-ontem');
   if (pendentesOntem.length > 0) {
@@ -421,7 +551,6 @@ function renderizarRapidas() {
     bannerOntem.classList.add('oculto');
   }
 
-  // Lista exibida: Hoje + Amanhã (ou Ontem se o filtro Ontem estiver selecionado)
   const ehOntem = filtroDia === 'ONTEM';
   document.getElementById('rapidas-data-label').textContent = ehOntem ? 'Ontem' : 'Hoje & Amanhã';
 
@@ -437,7 +566,7 @@ function renderizarRapidas() {
 
   const container = document.getElementById('lista-rapidas');
   if (listaExibida.length === 0) {
-    container.innerHTML = `<p style="color:#64748b;font-size:0.82rem;">Nenhuma missão rápida avulsa cadastrada.</p>`;
+    container.innerHTML = `<p style="color:var(--texto-sec);font-size:0.82rem;">Nenhuma missão rápida avulsa cadastrada.</p>`;
     return;
   }
 
@@ -612,7 +741,7 @@ async function adiarRapidasParaAmanha() {
 }
 
 // =========================================================
-// 6. HUD, PATENTES, OFENSIVA E META DIÁRIA
+// 8. HUD, PATENTES, OFENSIVA E META DIÁRIA
 // =========================================================
 function getPatentePorNivel(nivel) {
   if (nivel >= 25) return 'Lenda da Disciplina';
@@ -682,18 +811,12 @@ document.getElementById('meta-xp-alvo').addEventListener('click', async () => {
 });
 
 // =========================================================
-// 7. RENDERIZAÇÃO E GESTÃO DE TAREFAS FIXAS
+// 9. RENDERIZAÇÃO DA AGENDA E TAREFAS FIXAS
 // =========================================================
-function somarMinutosHorario(horarioStr, minutosAdd) {
-  const [h, m] = horarioStr.split(':').map(Number);
-  const totalMin = (h * 60 + m + minutosAdd + 1440) % 1440;
-  const novoH = String(Math.floor(totalMin / 60)).padStart(2, '0');
-  const novoM = String(totalMin % 60).padStart(2, '0');
-  return `${novoH}:${novoM}`;
-}
-
 function renderizarTarefas() {
   const container = document.getElementById('lista-tarefas');
+  const hojeISO = getDataOffsetISO(0);
+  const ontemISO = getDataOffsetISO(-1);
   const diaHoje = getDiaSemanaOffset(0);
   const diaOntem = getDiaSemanaOffset(-1);
   const agora = new Date();
@@ -701,45 +824,69 @@ function renderizarTarefas() {
 
   const listaHistRef = filtroDia === 'ONTEM' ? historicoOntem : historicoHoje;
 
-  const filtradas = tarefas.filter((t) => {
+  let filtradas = tarefas.filter((t) => {
     const jaConcluidaNoDia =
       (filtroDia === 'HOJE' || filtroDia === 'ONTEM') &&
       listaHistRef.some((h) => h.tarefa_id === t.id && h.concluida);
 
-    // Exibe apenas tarefas ativas, ou arquivadas que foram concluídas naquele dia específico
     if (!t.ativa && !jaConcluidaNoDia) return false;
 
-    const passaDia =
-      filtroDia === 'TODOS' ||
-      (filtroDia === 'HOJE' && (t.dias_semana.includes(diaHoje) || jaConcluidaNoDia)) ||
-      (filtroDia === 'ONTEM' && (t.dias_semana.includes(diaOntem) || jaConcluidaNoDia)) ||
-      t.dias_semana.includes(filtroDia);
     const passaCat = filtroCategoria === 'TODAS' || t.categoria === filtroCategoria;
-    return passaDia && passaCat;
+    if (!passaCat) return false;
+
+    if (filtroDia === 'AGENDA') {
+      return t.ativa;
+    }
+
+    if (filtroDia === 'TODOS') {
+      return t.ativa;
+    }
+
+    if (filtroDia === 'HOJE') {
+      if (jaConcluidaNoDia) return true;
+      const iniciouHojeOuAntes = !t.data_inicio || t.data_inicio <= hojeISO;
+      return iniciouHojeOuAntes && t.dias_semana.includes(diaHoje);
+    }
+
+    if (filtroDia === 'ONTEM') {
+      if (jaConcluidaNoDia) return true;
+      const iniciouOntemOuAntes = !t.data_inicio || t.data_inicio <= ontemISO;
+      return iniciouOntemOuAntes && t.dias_semana.includes(diaOntem);
+    }
+
+    return t.ativa && t.dias_semana.includes(filtroDia);
   });
 
+  // Na aba Agenda & Prazos, ordena primeiro por data_inicio/prazo e depois por horário
+  if (filtroDia === 'AGENDA') {
+    filtradas.sort((a, b) => {
+      const da = a.data_inicio || '9999-12-31';
+      const dbStr = b.data_inicio || '9999-12-31';
+      if (da !== dbStr) return da.localeCompare(dbStr);
+      return a.horario_inicio.localeCompare(b.horario_inicio);
+    });
+  }
+
   if (filtradas.length === 0) {
-    container.innerHTML = `<p class="carregando" style="text-align:center;color:#94a3b8;padding:24px;">Nenhuma tarefa fixa encontrada para este filtro. Clique em <strong>+ Nova Tarefa</strong> para começar!</p>`;
+    container.innerHTML = `<p class="carregando" style="text-align:center;color:var(--texto-sec);padding:24px;">Nenhuma atividade encontrada para este filtro. Clique em <strong>+ Nova Tarefa</strong> para agendar!</p>`;
     return;
   }
 
   container.innerHTML = filtradas.map((t) => {
     const reg = listaHistRef.find((h) => h.tarefa_id === t.id);
-    const concluida = reg && reg.concluida;
+    const concluida = (filtroDia === 'HOJE' || filtroDia === 'ONTEM') && reg && reg.concluida;
     const inicioFmt = t.horario_inicio.slice(0, 5);
     const fimFmt = somarMinutosHorario(inicioFmt, t.duracao_minutos);
 
-    const [h, m] = inicioFmt.split(':').map(Number);
-    const diffMin = h * 60 + m - minutosAgora;
-    const emBreve = filtroDia === 'HOJE' && t.ativa && !concluida && diffMin > 0 && diffMin <= 15;
+    const diffMin = horarioParaMinutos(inicioFmt) - minutosAgora;
+    const iniciou = !t.data_inicio || t.data_inicio <= hojeISO;
+    const emBreve = filtroDia === 'HOJE' && t.ativa && iniciou && !concluida && diffMin > 0 && diffMin <= 15;
 
     const badgeEmBreveHTML = emBreve
       ? `<span class="badge-aviso-15m">🔔 Em ${diffMin} min</span>`
       : '';
 
-    const badgeArquivadaHTML = !t.ativa
-      ? `<span class="badge-aviso-15m" style="background:rgba(148,163,184,0.2);color:#cbd5e1;border-color:#475569;">📦 Arquivada</span>`
-      : '';
+    const badgePrazoHTML = gerarSeloCronometroPrazo(t, hojeISO);
 
     const ultimoDiario = diarioSessoes.find((d) => d.tarefa_id === t.id);
     const temDetalhes = (t.notas_roteiro && t.notas_roteiro.trim() !== '') || ultimoDiario;
@@ -760,6 +907,10 @@ function renderizarTarefas() {
       ? `<a href="${escaparHTML(t.link_material)}" target="_blank" rel="noopener noreferrer" class="btn-link-material" title="Abrir material/aula">🔗 Material</a>`
       : '';
 
+    const infoDatasMeta = t.data_inicio
+      ? `<span>📆 Início: ${formatarDataCurtaBR(t.data_inicio)}${t.data_fim ? ` até ${formatarDataCurtaBR(t.data_fim)}` : ' (contínuo)'}</span>`
+      : '';
+
     return `
       <div class="tarefa-item cat-${t.categoria} ${concluida ? 'concluida' : ''} ${emBreve ? 'em-breve' : ''}">
         <div class="tarefa-topo-row">
@@ -768,7 +919,7 @@ function renderizarTarefas() {
               ${concluida ? '✓' : ''}
             </button>
             <div class="tarefa-info">
-              <span class="tarefa-horario">⏰ ${inicioFmt} – ${fimFmt} (${t.duracao_minutos} min) ${badgeEmBreveHTML} ${badgeArquivadaHTML}</span>
+              <span class="tarefa-horario">⏰ ${inicioFmt} – ${fimFmt} (${t.duracao_minutos} min) ${badgeEmBreveHTML} ${badgePrazoHTML}</span>
               <span class="tarefa-titulo">${escaparHTML(t.titulo)}</span>
               <div class="tarefa-meta">
                 <span>📁 ${t.categoria}</span>
@@ -776,6 +927,7 @@ function renderizarTarefas() {
                 <span>🪙 +${t.moedas_recompensa}</span>
                 <span>🍅 ${t.pomodoros_concluidos || 0}</span>
                 <span>📅 ${t.dias_semana.join(', ')}</span>
+                ${infoDatasMeta}
               </div>
             </div>
           </div>
@@ -783,8 +935,8 @@ function renderizarTarefas() {
             ${botaoLinkHTML}
             <button class="btn-icone" onclick="abrirModalDiario('${t.id}', false)" title="Abrir Diário de Bordo / Histórico">📖</button>
             ${t.ativa ? `<button class="btn-icone" onclick="selecionarTarefaPomodoro('${t.id}')" title="Focar com Pomodoro">🍅</button>` : ''}
-            ${t.ativa ? `<button class="btn-icone" onclick="abrirModalEditarTarefa('${t.id}')" title="Editar horário ou dados">✏️</button>` : ''}
-            ${t.ativa ? `<button class="btn-icone" onclick="excluirTarefa('${t.id}')" title="Arquivar tarefa (mantém histórico)">🗑️</button>` : ''}
+            ${t.ativa ? `<button class="btn-icone" onclick="abrirModalEditarTarefa('${t.id}')" title="Editar horário ou datas">✏️</button>` : ''}
+            ${t.ativa ? `<button class="btn-icone" onclick="excluirTarefa('${t.id}')" title="Encerrar / Arquivar tarefa (ação manual)">🗑️</button>` : ''}
           </div>
         </div>
         ${blocoDetalhesHTML}
@@ -833,7 +985,9 @@ async function alternarConclusaoTarefa(tarefaId) {
   }
 
   const diaSemanaAlvo = ehOntem ? getDiaSemanaOffset(-1) : getDiaSemanaOffset(0);
-  const tarefasDoDia = tarefas.filter((t) => t.ativa && t.dias_semana.includes(diaSemanaAlvo));
+  const tarefasDoDia = tarefas.filter(
+    (t) => t.ativa && (!t.data_inicio || t.data_inicio <= dataAlvo) && t.dias_semana.includes(diaSemanaAlvo)
+  );
   const todasConcluidas =
     tarefasDoDia.length > 1 &&
     tarefasDoDia.every((t) => listaHistAlvo.some((h) => h.tarefa_id === t.id && h.concluida));
@@ -881,7 +1035,7 @@ async function alternarConclusaoTarefa(tarefaId) {
 }
 
 // =========================================================
-// 8. DIÁRIO DE BORDO (RESUMO DA SESSÃO E HISTÓRICO)
+// 10. DIÁRIO DE BORDO, RELATÓRIO E EXPORTAÇÃO
 // =========================================================
 function abrirModalDiario(tarefaId, acabouDeConcluir = false) {
   const tarefa = tarefas.find((t) => t.id === tarefaId);
@@ -898,7 +1052,7 @@ function abrirModalDiario(tarefaId, acabouDeConcluir = false) {
   const listaEl = document.getElementById('lista-historico-sessoes');
 
   if (sessoesTarefa.length === 0) {
-    listaEl.innerHTML = `<p style="color:#64748b;font-size:0.84rem;">Nenhum resumo registrado ainda para esta tarefa.</p>`;
+    listaEl.innerHTML = `<p style="color:var(--texto-sec);font-size:0.84rem;">Nenhum resumo registrado ainda para esta tarefa.</p>`;
   } else {
     listaEl.innerHTML = sessoesTarefa.map((s) => `
       <div class="sessao-item">
@@ -941,9 +1095,6 @@ document.getElementById('form-diario').addEventListener('submit', async (e) => {
   mostrarToast('📝 Resumo salvo no Diário de Bordo!');
 });
 
-// =========================================================
-// 9. RELATÓRIO SEMANAL & EXPORTAÇÃO DO DIÁRIO
-// =========================================================
 function abrirModalRelatorio() {
   const concluidasSemana = historicoSemana.filter((h) => h.concluida);
   const rapidasConcluidas = tarefasRapidas.filter((r) => r.concluida);
@@ -1002,13 +1153,15 @@ function exportarDiarioTXT() {
 }
 
 // =========================================================
-// 10. MODO IMPREVISTO (+15m / +30m NAS PENDENTES DE HOJE)
+// 11. MODO IMPREVISTO (+15m / +30m) COM CHECAGEM DE CONFLITO
 // =========================================================
 async function empurrarAgenda(minutos) {
+  const hojeISO = getDataOffsetISO(0);
   const diaHoje = getDiaSemanaOffset(0);
   const pendentesHoje = tarefas.filter((t) => {
     const reg = historicoHoje.find((h) => h.tarefa_id === t.id);
-    return t.ativa && t.dias_semana.includes(diaHoje) && !(reg && reg.concluida);
+    const iniciou = !t.data_inicio || t.data_inicio <= hojeISO;
+    return t.ativa && iniciou && t.dias_semana.includes(diaHoje) && !(reg && reg.concluida);
   });
 
   if (pendentesHoje.length === 0) {
@@ -1028,14 +1181,55 @@ async function empurrarAgenda(minutos) {
 }
 
 // =========================================================
-// 11. MODAL CRIAR / EDITAR TAREFA
+// 12. MODAL CRIAR / EDITAR TAREFA (DATAS, REPETIÇÃO E BLOQUEIO DE CONFLITO)
 // =========================================================
+function atualizarInterfaceDatasModal() {
+  const dataIni = document.getElementById('tarefa-data-inicio').value;
+  const dataFim = document.getElementById('tarefa-data-fim').value;
+  const avisoMulti = document.getElementById('aviso-multidias');
+  const blocoDias = document.getElementById('bloco-dias-semana');
+  const repetirCheck = document.getElementById('tarefa-repetir-ativo');
+
+  if (!dataIni) return;
+
+  const diffDias = dataFim ? calcularDiferencaDiasISO(dataIni, dataFim) : 999;
+
+  if (dataFim && diffDias === 0) {
+    // Evento de apenas 1 dia específico: marca automaticamente apenas o dia da semana daquela data
+    avisoMulti.classList.add('oculto');
+    blocoDias.classList.add('oculto');
+    const diaUnico = getDiaSemanaDeDataISO(dataIni);
+    document.querySelectorAll('#dias-checkboxes input').forEach((cb) => {
+      cb.checked = cb.value === diaUnico;
+    });
+  } else if (dataFim && diffDias > 0) {
+    // Passou de 1 dia: exibe a pergunta sobre repetição e prazo
+    avisoMulti.classList.remove('oculto');
+    document.getElementById('texto-aviso-multidias').textContent =
+      `📅 Este período abrange ${diffDias + 1} dias (até ${formatarDataCurtaBR(dataFim)}). Deseja repetir nos dias marcados até o prazo?`;
+    blocoDias.classList.toggle('oculto', !repetirCheck.checked);
+  } else {
+    // Sem data final (atividade contínua fixa)
+    avisoMulti.classList.add('oculto');
+    blocoDias.classList.remove('oculto');
+  }
+}
+
+document.getElementById('tarefa-data-inicio').addEventListener('change', atualizarInterfaceDatasModal);
+document.getElementById('tarefa-data-fim').addEventListener('change', atualizarInterfaceDatasModal);
+document.getElementById('tarefa-repetir-ativo').addEventListener('change', atualizarInterfaceDatasModal);
+
 document.getElementById('btn-nova-tarefa').addEventListener('click', () => {
-  document.getElementById('modal-tarefa-titulo').textContent = 'Nova Tarefa';
+  document.getElementById('modal-tarefa-titulo').textContent = 'Nova Tarefa / Agendamento';
   document.getElementById('tarefa-id').value = '';
   document.getElementById('form-tarefa').reset();
   document.getElementById('tarefa-horario').value = '08:00';
+  document.getElementById('tarefa-data-inicio').value = getDataOffsetISO(0);
+  document.getElementById('tarefa-data-fim').value = '';
+  document.getElementById('tarefa-repetir-ativo').checked = true;
+  document.getElementById('alerta-conflito-horario').classList.add('oculto');
   document.querySelectorAll('#dias-checkboxes input').forEach((cb) => (cb.checked = true));
+  atualizarInterfaceDatasModal();
   document.getElementById('modal-tarefa').classList.remove('oculto');
 });
 
@@ -1051,23 +1245,45 @@ function abrirModalEditarTarefa(tarefaId) {
   document.getElementById('tarefa-duracao').value = t.duracao_minutos;
   document.getElementById('tarefa-xp').value = t.xp_recompensa;
   document.getElementById('tarefa-moedas').value = t.moedas_recompensa;
+  document.getElementById('tarefa-data-inicio').value = t.data_inicio || getDataOffsetISO(0);
+  document.getElementById('tarefa-data-fim').value = t.data_fim || '';
+  document.getElementById('tarefa-repetir-ativo').checked = true;
   document.getElementById('tarefa-link').value = t.link_material || '';
   document.getElementById('tarefa-notas').value = t.notas_roteiro || '';
+  document.getElementById('alerta-conflito-horario').classList.add('oculto');
 
   document.querySelectorAll('#dias-checkboxes input').forEach((cb) => {
     cb.checked = t.dias_semana.includes(cb.value);
   });
 
+  atualizarInterfaceDatasModal();
   document.getElementById('modal-tarefa').classList.remove('oculto');
 }
 
 document.getElementById('form-tarefa').addEventListener('submit', async (e) => {
   e.preventDefault();
   const id = document.getElementById('tarefa-id').value;
-  const diasMarcados = Array.from(document.querySelectorAll('#dias-checkboxes input:checked')).map((cb) => cb.value);
+  const dataInicio = document.getElementById('tarefa-data-inicio').value || getDataOffsetISO(0);
+  const dataFim = document.getElementById('tarefa-data-fim').value || null;
+  const alertaEl = document.getElementById('alerta-conflito-horario');
+  alertaEl.classList.add('oculto');
+
+  if (dataFim && dataFim < dataInicio) {
+    alertaEl.textContent = '⚠️ A Data Final (Prazo) não pode ser anterior à Data de Início.';
+    alertaEl.classList.remove('oculto');
+    return;
+  }
+
+  let diasMarcados = Array.from(document.querySelectorAll('#dias-checkboxes input:checked')).map((cb) => cb.value);
+
+  // Se for evento de 1 único dia ou o usuário desmarcou a repetição semanal, vincula ao dia da Data de Início
+  if ((dataFim && dataFim === dataInicio) || !document.getElementById('tarefa-repetir-ativo').checked) {
+    diasMarcados = [getDiaSemanaDeDataISO(dataInicio)];
+  }
 
   if (diasMarcados.length === 0) {
-    alert('Selecione pelo menos um dia da semana.');
+    alertaEl.textContent = '⚠️ Selecione pelo menos um dia da semana para a atividade.';
+    alertaEl.classList.remove('oculto');
     return;
   }
 
@@ -1079,17 +1295,33 @@ document.getElementById('form-tarefa').addEventListener('submit', async (e) => {
     duracao_minutos: parseInt(document.getElementById('tarefa-duracao').value, 10),
     xp_recompensa: parseInt(document.getElementById('tarefa-xp').value, 10),
     moedas_recompensa: parseInt(document.getElementById('tarefa-moedas').value, 10),
+    data_inicio: dataInicio,
+    data_fim: dataFim,
     link_material: document.getElementById('tarefa-link').value.trim() || null,
     notas_roteiro: document.getElementById('tarefa-notas').value.trim() || null,
     dias_semana: diasMarcados
   };
+
+  // Bloqueio rígido de conflito de horário ou sobreposição
+  const conflito = verificarConflitoHorario(dados, id || null);
+  if (conflito) {
+    const novoFim = somarMinutosHorario(dados.horario_inicio, dados.duracao_minutos);
+    alertaEl.innerHTML =
+      `🚫 <strong>Conflito de horário detectado!</strong><br>` +
+      `O intervalo <strong>${dados.horario_inicio} – ${novoFim}</strong> cruza com a atividade ` +
+      `<strong>"${escaparHTML(conflito.tarefa.titulo)}" (${conflito.faixaTexto})</strong> ` +
+      `nos dias: <strong>${conflito.diasComuns.join(', ')}</strong>. Escolha outro horário ou duração.`;
+    alertaEl.classList.remove('oculto');
+    tocarSomAlerta('aviso');
+    return;
+  }
 
   if (id) {
     await db.from('tarefas').update(dados).eq('id', id);
     mostrarToast('Tarefa atualizada!');
   } else {
     await db.from('tarefas').insert(dados);
-    mostrarToast('Nova tarefa adicionada!');
+    mostrarToast('Nova tarefa agendada!');
   }
 
   fecharModal('modal-tarefa');
@@ -1099,7 +1331,7 @@ document.getElementById('form-tarefa').addEventListener('submit', async (e) => {
 async function excluirTarefa(tarefaId) {
   if (!confirm('Deseja encerrar/arquivar esta tarefa? Seu histórico de XP e sessões anteriores será preservado.')) return;
   await db.from('tarefas').update({ ativa: false }).eq('id', tarefaId);
-  mostrarToast('Tarefa arquivada (histórico preservado).', '#94a3b8');
+  mostrarToast('Tarefa encerrada manualmente (histórico preservado).', '#94a3b8');
   await carregarTodosDados();
 }
 
@@ -1108,7 +1340,7 @@ function fecharModal(id) {
 }
 
 // =========================================================
-// 12. FILTROS POR DIA E CATEGORIA
+// 13. FILTROS POR DIA, AGENDA E CATEGORIA
 // =========================================================
 document.querySelectorAll('.filtro-dia').forEach((btn) => {
   btn.addEventListener('click', () => {
@@ -1132,7 +1364,7 @@ document.querySelectorAll('.filtro-cat').forEach((btn) => {
 });
 
 // =========================================================
-// 13. CRONÔMETRO POMODORO INTEGRADO
+// 14. CRONÔMETRO POMODORO INTEGRADO
 // =========================================================
 function atualizarDisplayPomodoro() {
   const min = String(Math.floor(pomoSegundos / 60)).padStart(2, '0');
@@ -1232,7 +1464,7 @@ async function concluirCicloPomodoro() {
 }
 
 // =========================================================
-// 14. LOJA DE RECOMPENSAS E ESCUDO DE OFENSIVA
+// 15. LOJA DE RECOMPENSAS E ESCUDO DE OFENSIVA
 // =========================================================
 async function comprarEscudoOfensiva() {
   const custo = 100;
@@ -1261,7 +1493,7 @@ function renderizarRecompensas() {
   const saldo = perfil ? perfil.moedas : 0;
 
   if (recompensas.length === 0) {
-    grid.innerHTML = `<p style="color:#94a3b8;font-size:0.88rem;">Nenhum prêmio cadastrado. Clique em <strong>+ Criar Prêmio</strong> para adicionar o seu!</p>`;
+    grid.innerHTML = `<p style="color:var(--texto-sec);font-size:0.88rem;">Nenhum prêmio cadastrado. Clique em <strong>+ Criar Prêmio</strong> para adicionar o seu!</p>`;
     return;
   }
 
@@ -1274,13 +1506,13 @@ function renderizarRecompensas() {
             <span class="rec-icone">${r.icone}</span>
             <div>
               <div class="rec-titulo">${escaparHTML(r.titulo)}</div>
-              <small style="color:#94a3b8;">Resgatado: ${r.vezes_resgatada || 0}x</small>
+              <small style="color:var(--texto-sec);">Resgatado: ${r.vezes_resgatada || 0}x</small>
             </div>
           </div>
           <button class="btn-icone" onclick="excluirRecompensa('${r.id}')" title="Excluir prêmio" style="width:28px;height:28px;font-size:0.8rem;">🗑️</button>
         </div>
         <div class="rec-rodape">
-          <span style="color:#fcd34d;font-weight:700;">🪙 ${r.custo_moedas}</span>
+          <span style="color:#d97706;font-weight:700;">🪙 ${r.custo_moedas}</span>
           <button class="btn-resgatar" ${podeComprar ? '' : 'disabled'} onclick="resgatarRecompensa('${r.id}')">
             Resgatar
           </button>
