@@ -57,6 +57,7 @@
 
         <div class="status-pills">
           <button class="pill alerta-btn" id="btn-ativar-alertas" onclick="ativarPermissaoAlertas()" title="Ativar som e notificações 15 min antes das tarefas">🔔 Alertas</button>
+          <button class="pill tema-btn" id="btn-tema" onclick="alternarTema()" title="Alternar cor do aplicativo">🎨 Azul</button>
           <div class="pill fogo" title="Dias consecutivos batendo a meta">🔥 <span id="hud-streak">0</span>d</div>
           <div class="pill escudo" title="Escudos de proteção de ofensiva">🛡️ <span id="hud-escudos">0</span></div>
           <div class="pill moeda" title="Moedas para trocar na loja">🪙 <span id="hud-moedas">0</span></div>
@@ -148,10 +149,11 @@
           </div>
         </div>
 
-        <!-- Filtro por Dia da Semana -->
+        <!-- Filtro por Dia da Semana e Agenda -->
         <div class="filtros-dias" id="filtros-dias">
           <button class="filtro-dia" data-dia="ONTEM">Ontem</button>
           <button class="filtro-dia ativo" data-dia="HOJE">Hoje</button>
+          <button class="filtro-dia" data-dia="AGENDA">📅 Agenda & Prazos</button>
           <button class="filtro-dia" data-dia="TODOS">Todos</button>
           <button class="filtro-dia" data-dia="Seg">Seg</button>
           <button class="filtro-dia" data-dia="Ter">Ter</button>
@@ -235,22 +237,47 @@
           </div>
         </div>
 
+        <!-- Datas de Início e Prazo Final -->
+        <div class="linha-dupla">
+          <div>
+            <label>Data de Início</label>
+            <input type="date" id="tarefa-data-inicio" required>
+          </div>
+          <div>
+            <label>Prazo Final (até quando)</label>
+            <input type="date" id="tarefa-data-fim" title="Deixe vazio se não tiver data para acabar">
+          </div>
+        </div>
+
+        <!-- Aviso dinâmico quando a atividade passa de 1 dia -->
+        <div id="aviso-multidias" class="aviso-multidias oculto">
+          <p id="texto-aviso-multidias">📅 Esta atividade dura mais de 1 dia. Deseja que ela se repita nos dias marcados abaixo até o prazo?</p>
+          <label class="check-inline">
+            <input type="checkbox" id="tarefa-repetir-ativo" checked> Sim, repetir semanalmente até o prazo (encerramento manual por mim)
+          </label>
+        </div>
+
+        <div id="bloco-dias-semana">
+          <label>Dias da Semana</label>
+          <div class="dias-checkboxes" id="dias-checkboxes">
+            <label><input type="checkbox" value="Seg" checked> Seg</label>
+            <label><input type="checkbox" value="Ter" checked> Ter</label>
+            <label><input type="checkbox" value="Qua" checked> Qua</label>
+            <label><input type="checkbox" value="Qui" checked> Qui</label>
+            <label><input type="checkbox" value="Sex" checked> Sex</label>
+            <label><input type="checkbox" value="Sab" checked> Sáb</label>
+            <label><input type="checkbox" value="Dom" checked> Dom</label>
+          </div>
+        </div>
+
         <label>Link do Material / Aula / Arquivo (opcional)</label>
         <input type="url" id="tarefa-link" placeholder="https://udemy.com/... ou link do Drive / YouTube">
 
         <label>Roteiro / O que fazer nesta tarefa (opcional)</label>
         <textarea id="tarefa-notas" rows="2" placeholder="Ex: Assistir 2 aulas, fazer anotações e rodar lab no Wazuh"></textarea>
 
-        <label>Dias da Semana</label>
-        <div class="dias-checkboxes" id="dias-checkboxes">
-          <label><input type="checkbox" value="Seg" checked> Seg</label>
-          <label><input type="checkbox" value="Ter" checked> Ter</label>
-          <label><input type="checkbox" value="Qua" checked> Qua</label>
-          <label><input type="checkbox" value="Qui" checked> Qui</label>
-          <label><input type="checkbox" value="Sex" checked> Sex</label>
-          <label><input type="checkbox" value="Sab" checked> Sáb</label>
-          <label><input type="checkbox" value="Dom" checked> Dom</label>
-        </div>
+        <!-- Alerta de Conflito de Horário -->
+        <div id="alerta-conflito-horario" class="alerta-conflito oculto"></div>
 
         <div class="modal-botoes">
           <button type="button" class="btn-secundario" onclick="fecharModal('modal-tarefa')">Cancelar</button>
