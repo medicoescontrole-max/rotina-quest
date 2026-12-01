@@ -1,7 +1,10 @@
 :root {
   --bg: #0b1120;
+  --bg-sec: #0f172a;
+  --hud-bg: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+  --pomo-bg: linear-gradient(135deg, #1e293b 0%, #172033 100%);
   --card: #1e293b;
-  --card-hover: #263349;
+  --card-concluida: #141c2e;
   --borda: #334155;
   --texto: #f8fafc;
   --texto-sec: #94a3b8;
@@ -11,6 +14,42 @@
   --ouro: #f59e0b;
   --fogo: #f97316;
   --perigo: #ef4444;
+  --horario-cor: #93c5fd;
+  --detalhe-texto: #cbd5e1;
+}
+
+/* TEMA CLARO (BRANCO) */
+body[data-tema="claro"] {
+  --bg: #f1f5f9;
+  --bg-sec: #f8fafc;
+  --hud-bg: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%);
+  --pomo-bg: linear-gradient(135deg, #ffffff 0%, #eef2ff 100%);
+  --card: #ffffff;
+  --card-concluida: #e2e8f0;
+  --borda: #cbd5e1;
+  --texto: #0f172a;
+  --texto-sec: #475569;
+  --primario: #4f46e5;
+  --primario-hover: #4338ca;
+  --horario-cor: #2563eb;
+  --detalhe-texto: #334155;
+}
+
+/* TEMA ESMERALDA (FLORESTA ESCURA) */
+body[data-tema="esmeralda"] {
+  --bg: #041311;
+  --bg-sec: #071e1b;
+  --hud-bg: linear-gradient(180deg, #0d2e29 0%, #071e1b 100%);
+  --pomo-bg: linear-gradient(135deg, #0d2e29 0%, #08231f 100%);
+  --card: #0d2e29;
+  --card-concluida: #071c19;
+  --borda: #184e46;
+  --texto: #ecfdf5;
+  --texto-sec: #86efac;
+  --primario: #10b981;
+  --primario-hover: #059669;
+  --horario-cor: #6ee7b7;
+  --detalhe-texto: #d1fae5;
 }
 
 * {
@@ -25,6 +64,7 @@ body {
   color: var(--texto);
   min-height: 100vh;
   padding-bottom: 60px;
+  transition: background 0.2s ease, color 0.2s ease;
 }
 
 .oculto {
@@ -47,7 +87,7 @@ body {
   padding: 32px;
   width: 100%;
   max-width: 400px;
-  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25);
 }
 
 .login-card h1 {
@@ -68,7 +108,7 @@ body {
   grid-template-columns: 1fr 1fr;
   gap: 8px;
   margin-bottom: 14px;
-  background: #0f172a;
+  background: var(--bg-sec);
   padding: 5px;
   border-radius: 10px;
   border: 1px solid var(--borda);
@@ -89,7 +129,7 @@ body {
 
 .btn-link-auth {
   background: transparent;
-  color: #93c5fd;
+  color: var(--horario-cor);
   font-size: 0.82rem;
   width: 100%;
   margin-top: 12px;
@@ -107,7 +147,7 @@ label {
 input, select, textarea {
   width: 100%;
   padding: 11px 14px;
-  background: #0f172a;
+  background: var(--bg-sec);
   border: 1px solid var(--borda);
   border-radius: 10px;
   color: var(--texto);
@@ -158,14 +198,15 @@ button {
 }
 
 .btn-secundario {
-  background: #334155;
+  background: var(--bg-sec);
+  border: 1px solid var(--borda);
   color: var(--texto);
   padding: 9px 14px;
   font-size: 0.85rem;
 }
 
 .btn-secundario:hover {
-  background: #475569;
+  border-color: var(--primario);
 }
 
 .btn-mini {
@@ -188,7 +229,7 @@ button {
 
 /* CABEÇALHO HUD */
 .hud-header {
-  background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+  background: var(--hud-bg);
   border-bottom: 1px solid var(--borda);
   padding: 16px 20px;
   position: sticky;
@@ -226,6 +267,7 @@ button {
 
 .badge-nivel {
   background: linear-gradient(135deg, var(--primario), #8b5cf6);
+  color: #fff;
   padding: 6px 12px;
   border-radius: 10px;
   font-weight: 800;
@@ -238,7 +280,7 @@ button {
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.5px;
-  color: #a5b4fc;
+  color: var(--primario);
 }
 
 .xp-info {
@@ -261,37 +303,51 @@ button {
 }
 
 .pill {
-  background: #0f172a;
+  background: var(--bg-sec);
   border: 1px solid var(--borda);
   padding: 6px 11px;
   border-radius: 999px;
   font-size: 0.82rem;
   font-weight: 700;
+  color: var(--texto);
 }
 
 .pill.alerta-btn {
-  color: #fde68a;
-  border-color: rgba(245, 158, 11, 0.45);
+  color: #d97706;
+  border-color: rgba(245, 158, 11, 0.55);
 }
 
 .pill.alerta-btn.ativo {
   background: rgba(16, 185, 129, 0.18);
   border-color: var(--sucesso);
-  color: #6ee7b7;
+  color: var(--sucesso);
+}
+
+.pill.tema-btn {
+  color: var(--horario-cor);
+  border-color: rgba(99, 102, 241, 0.45);
 }
 
 .pill.fogo {
-  border-color: rgba(249, 115, 22, 0.4);
-  color: #fdba74;
+  border-color: rgba(249, 115, 22, 0.45);
+  color: #f97316;
 }
 
 .pill.escudo {
-  border-color: rgba(56, 189, 248, 0.4);
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #0284c7;
+}
+
+body:not([data-tema="claro"]) .pill.escudo {
   color: #7dd3fc;
 }
 
 .pill.moeda {
-  border-color: rgba(245, 158, 11, 0.4);
+  border-color: rgba(245, 158, 11, 0.45);
+  color: #d97706;
+}
+
+body:not([data-tema="claro"]) .pill.moeda {
   color: #fcd34d;
 }
 
@@ -309,15 +365,15 @@ button {
 .editavel {
   text-decoration: underline dashed;
   cursor: pointer;
-  color: #93c5fd;
+  color: var(--horario-cor);
 }
 
 .barra-fundo {
-  background: #0b1120;
+  background: var(--bg);
   height: 8px;
   border-radius: 999px;
   overflow: hidden;
-  border: 1px solid #1e293b;
+  border: 1px solid var(--borda);
 }
 
 .barra-fundo.grande {
@@ -331,7 +387,7 @@ button {
 }
 
 .xp-cor {
-  background: linear-gradient(90deg, #6366f1, #a855f7);
+  background: linear-gradient(90deg, var(--primario), #a855f7);
 }
 
 .meta-cor {
@@ -360,7 +416,7 @@ button {
 
 /* POMODORO */
 .pomodoro-card {
-  background: linear-gradient(135deg, #1e293b 0%, #172033 100%);
+  background: var(--pomo-bg);
   border-color: rgba(99, 102, 241, 0.35);
 }
 
@@ -375,7 +431,7 @@ button {
 .tag-pomo {
   font-size: 0.75rem;
   font-weight: 800;
-  color: #a5b4fc;
+  color: var(--primario);
   letter-spacing: 0.5px;
 }
 
@@ -389,7 +445,7 @@ button {
   font-size: 2.3rem;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
-  color: #fff;
+  color: var(--texto);
 }
 
 .pomo-controles {
@@ -406,12 +462,12 @@ button {
 
 .btn-pomo.iniciar { background: var(--sucesso); }
 .btn-pomo.pausar { background: var(--ouro); color: #0f172a; }
-.btn-pomo.reset { background: #334155; }
-.btn-pomo.alternar { background: #475569; margin-left: auto; }
+.btn-pomo.reset { background: #475569; }
+.btn-pomo.alternar { background: #64748b; margin-left: auto; }
 
 /* MISSÕES RÁPIDAS DO DIA */
 .rapidas-card {
-  border-color: rgba(16, 185, 129, 0.35);
+  border-color: rgba(16, 185, 129, 0.45);
   padding: 16px 20px;
 }
 
@@ -433,9 +489,9 @@ button {
 }
 
 .badge-rapidas-contador {
-  background: #0f172a;
+  background: var(--bg-sec);
   border: 1px solid var(--borda);
-  color: #6ee7b7;
+  color: var(--sucesso);
   font-size: 0.8rem;
   font-weight: 800;
   padding: 4px 10px;
@@ -443,8 +499,8 @@ button {
 }
 
 .banner-ontem {
-  background: rgba(245, 158, 11, 0.14);
-  border: 1px solid rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.5);
   border-radius: 10px;
   padding: 10px 12px;
   margin-bottom: 12px;
@@ -454,6 +510,10 @@ button {
   gap: 10px;
   flex-wrap: wrap;
   font-size: 0.83rem;
+  color: #b45309;
+}
+
+body:not([data-tema="claro"]) .banner-ontem {
   color: #fde68a;
 }
 
@@ -489,7 +549,7 @@ button {
 }
 
 .rapida-item {
-  background: #0f172a;
+  background: var(--bg-sec);
   border: 1px solid var(--borda);
   border-radius: 10px;
   padding: 9px 12px;
@@ -640,8 +700,8 @@ button {
 .tarefa-item.cat-Pessoal { border-left-color: #ec4899; }
 
 .tarefa-item.concluida {
-  opacity: 0.65;
-  background: #141c2e;
+  opacity: 0.68;
+  background: var(--card-concluida);
 }
 
 .tarefa-item.concluida .tarefa-titulo {
@@ -684,18 +744,39 @@ button {
 
 .tarefa-horario {
   font-size: 0.8rem;
-  color: #93c5fd;
+  color: var(--horario-cor);
+  font-weight: 700;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.badge-aviso-15m, .badge-prazo {
+  background: rgba(245, 158, 11, 0.18);
+  color: #d97706;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
   font-weight: 700;
 }
 
-.badge-aviso-15m {
-  background: rgba(245, 158, 11, 0.2);
+body:not([data-tema="claro"]) .badge-aviso-15m,
+body:not([data-tema="claro"]) .badge-prazo {
   color: #fcd34d;
-  border: 1px solid rgba(245, 158, 11, 0.5);
-  padding: 1px 7px;
-  border-radius: 999px;
-  font-size: 0.72rem;
-  margin-left: 6px;
+}
+
+.badge-prazo.futuro {
+  background: rgba(59, 130, 246, 0.18);
+  border-color: rgba(59, 130, 246, 0.45);
+  color: var(--horario-cor);
+}
+
+.badge-prazo.vencido {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(239, 68, 68, 0.45);
+  color: #ef4444;
 }
 
 .tarefa-titulo {
@@ -719,7 +800,7 @@ button {
 }
 
 .btn-icone {
-  background: #0f172a;
+  background: var(--bg-sec);
   border: 1px solid var(--borda);
   color: var(--texto);
   width: 34px;
@@ -739,7 +820,7 @@ button {
 .btn-link-material {
   background: rgba(59, 130, 246, 0.15);
   border: 1px solid rgba(59, 130, 246, 0.45);
-  color: #93c5fd;
+  color: var(--horario-cor);
   padding: 0 10px;
   height: 34px;
   border-radius: 8px;
@@ -757,7 +838,7 @@ button {
 
 /* BLOCO DE ROTEIRO E ÚLTIMO RESUMO NO CARTÃO */
 .tarefa-detalhes-box {
-  background: #0f172a;
+  background: var(--bg-sec);
   border: 1px solid var(--borda);
   border-radius: 10px;
   padding: 10px 12px;
@@ -769,17 +850,17 @@ button {
 }
 
 .detalhe-linha {
-  color: #cbd5e1;
+  color: var(--detalhe-texto);
   line-height: 1.4;
 }
 
 .detalhe-tag {
   font-weight: 700;
-  color: #a5b4fc;
+  color: var(--primario);
 }
 
 .detalhe-tag.resumo {
-  color: #34d399;
+  color: var(--sucesso);
 }
 
 /* LOJA DE RECOMPENSAS */
@@ -805,13 +886,13 @@ button {
 .btn-escudo {
   background: rgba(56, 189, 248, 0.15);
   border: 1px solid rgba(56, 189, 248, 0.45);
-  color: #7dd3fc;
+  color: #0284c7;
   padding: 8px 12px;
   font-size: 0.82rem;
 }
 
-.btn-escudo:hover {
-  background: rgba(56, 189, 248, 0.28);
+body:not([data-tema="claro"]) .btn-escudo {
+  color: #7dd3fc;
 }
 
 .grid-recompensas {
@@ -821,7 +902,7 @@ button {
 }
 
 .rec-card {
-  background: #0f172a;
+  background: var(--bg-sec);
   border: 1px solid var(--borda);
   border-radius: 12px;
   padding: 14px;
@@ -861,8 +942,8 @@ button {
 }
 
 .btn-resgatar:disabled {
-  background: #334155;
-  color: #64748b;
+  background: var(--borda);
+  color: var(--texto-sec);
   cursor: not-allowed;
 }
 
@@ -875,7 +956,7 @@ button {
 }
 
 .rel-box {
-  background: #0f172a;
+  background: var(--bg-sec);
   border: 1px solid var(--borda);
   border-radius: 12px;
   padding: 12px;
@@ -889,16 +970,16 @@ button {
 
 .rel-box strong {
   font-size: 1.25rem;
-  color: #fff;
+  color: var(--texto);
   display: block;
   margin-top: 4px;
 }
 
-/* MODAIS */
+/* MODAIS E ALERTAS DE CONFLITO / PRAZO */
 .modal {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.78);
+  background: rgba(0, 0, 0, 0.75);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -941,6 +1022,40 @@ button {
   gap: 10px;
 }
 
+.aviso-multidias {
+  background: rgba(99, 102, 241, 0.14);
+  border: 1px solid rgba(99, 102, 241, 0.45);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-top: 12px;
+  font-size: 0.83rem;
+}
+
+.check-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  color: var(--texto);
+  cursor: pointer;
+}
+
+.check-inline input {
+  width: auto;
+}
+
+.alerta-conflito {
+  background: rgba(239, 68, 68, 0.16);
+  border: 1px solid var(--perigo);
+  color: #ef4444;
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-top: 14px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
 .dias-checkboxes {
   display: flex;
   flex-wrap: wrap;
@@ -949,7 +1064,7 @@ button {
 }
 
 .dias-checkboxes label {
-  background: #0f172a;
+  background: var(--bg-sec);
   border: 1px solid var(--borda);
   padding: 6px 10px;
   border-radius: 8px;
@@ -994,7 +1109,7 @@ button {
 }
 
 .sessao-item {
-  background: #0f172a;
+  background: var(--bg-sec);
   border: 1px solid var(--borda);
   border-radius: 10px;
   padding: 10px 12px;
@@ -1003,7 +1118,7 @@ button {
 
 .sessao-data {
   font-size: 0.75rem;
-  color: #34d399;
+  color: var(--sucesso);
   font-weight: 700;
   margin-bottom: 4px;
 }
