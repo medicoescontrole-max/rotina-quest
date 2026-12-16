@@ -95,22 +95,16 @@
         </div>
       </section>
 
-      <!-- MISSÕES RÁPIDAS DO DIA (SEM HORÁRIO / AVULSAS) -->
+      <!-- MISSÕES RÁPIDAS DO DIA (BACKLOG CONTÍNUO SEM HORÁRIO FIXO) -->
       <section class="card rapidas-card">
         <div class="rapidas-header">
           <div>
             <h2>⚡ Missões Rápidas (<span id="rapidas-data-label">Hoje</span>)</h2>
-            <small class="rapidas-sub">Tarefas pontuais sem horário fixo (+10 XP / +3 🪙 cada)</small>
+            <small class="rapidas-sub">Sem horário fixo • Pendentes avançam automaticamente para o dia seguinte até concluir</small>
           </div>
-          <span class="badge-rapidas-contador" id="rapidas-contador">0/0</span>
-        </div>
-
-        <!-- Banner caso existam pendências de ontem -->
-        <div id="banner-pendencias-ontem" class="banner-ontem oculto">
-          <span id="texto-pendencias-ontem">Você tem tarefas rápidas pendentes de ontem.</span>
-          <div class="banner-ontem-acoes">
-            <button type="button" class="btn-primario btn-mini" onclick="moverRapidasOntemParaHoje()">Jogar para Hoje</button>
-            <button type="button" class="btn-secundario btn-mini" onclick="limparRapidasOntem()">Descartar</button>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <button type="button" class="btn-secundario btn-mini" onclick="abrirModalHistoricoRapidas()" title="Ver todas as missões rápidas já concluídas">📜 Histórico</button>
+            <span class="badge-rapidas-contador" id="rapidas-contador">0/0</span>
           </div>
         </div>
 
@@ -125,7 +119,7 @@
             <option value="Exercícios">💪 Exercícios</option>
             <option value="Hábito">🌱 Hábito</option>
           </select>
-          <select id="rapida-quando" title="Prazo">
+          <select id="rapida-quando" title="Quando iniciar">
             <option value="HOJE" selected>Hoje</option>
             <option value="AMANHA">Amanhã</option>
           </select>
@@ -195,6 +189,41 @@
     </main>
   </div>
 
+  <!-- MODAL HISTÓRICO DE MISSÕES RÁPIDAS CONCLUÍDAS -->
+  <div id="modal-historico-rapidas" class="modal oculto">
+    <div class="modal-conteudo modal-grande">
+      <h3>📜 Histórico de Missões Rápidas</h3>
+      <p class="subtitulo-modal">Registro permanente de todas as atividades concluídas e onde você investiu seu tempo.</p>
+
+      <div id="resumo-categorias-rapidas" class="relatorio-grid" style="margin-bottom:14px;"></div>
+
+      <div class="linha-dupla" style="margin-bottom:12px;">
+        <div>
+          <label>Filtrar por Categoria</label>
+          <select id="filtro-hist-rapidas-cat" onchange="renderizarModalHistoricoRapidas()">
+            <option value="TODAS">Todas as Categorias</option>
+            <option value="Casa">🏠 Casa</option>
+            <option value="Pessoal">👤 Pessoal</option>
+            <option value="Trabalho">💼 Trabalho</option>
+            <option value="Estudos">📚 Estudos</option>
+            <option value="Exercícios">💪 Exercícios</option>
+            <option value="Hábito">🌱 Hábito</option>
+          </select>
+        </div>
+        <div>
+          <label>Buscar por nome</label>
+          <input type="text" id="busca-hist-rapidas" placeholder="Digite para filtrar..." oninput="renderizarModalHistoricoRapidas()">
+        </div>
+      </div>
+
+      <div id="lista-historico-rapidas-concluidas" class="lista-sessoes" style="max-height:300px;"></div>
+
+      <div class="modal-botoes">
+        <button type="button" class="btn-secundario" onclick="fecharModal('modal-historico-rapidas')">Fechar</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL NOVA / EDITAR TAREFA -->
   <div id="modal-tarefa" class="modal oculto">
     <div class="modal-conteudo modal-grande">
@@ -237,7 +266,6 @@
           </div>
         </div>
 
-        <!-- Datas de Início e Prazo Final -->
         <div class="linha-dupla">
           <div>
             <label>Data de Início</label>
@@ -249,7 +277,6 @@
           </div>
         </div>
 
-        <!-- Aviso dinâmico quando a atividade passa de 1 dia -->
         <div id="aviso-multidias" class="aviso-multidias oculto">
           <p id="texto-aviso-multidias">📅 Esta atividade dura mais de 1 dia. Deseja que ela se repita nos dias marcados abaixo até o prazo?</p>
           <label class="check-inline">
@@ -276,7 +303,6 @@
         <label>Roteiro / O que fazer nesta tarefa (opcional)</label>
         <textarea id="tarefa-notas" rows="2" placeholder="Ex: Assistir 2 aulas, fazer anotações e rodar lab no Wazuh"></textarea>
 
-        <!-- Alerta de Conflito de Horário -->
         <div id="alerta-conflito-horario" class="alerta-conflito oculto"></div>
 
         <div class="modal-botoes">
@@ -284,19 +310,6 @@
           <button type="submit" class="btn-primario">Salvar Tarefa</button>
         </div>
       </form>
-    </div>
-  </div>
-
-  <!-- MODAL FECHAMENTO DO DIA (ALERTA PRÓXIMO À MEIA-NOITE) -->
-  <div id="modal-fechamento-rapidas" class="modal oculto">
-    <div class="modal-conteudo">
-      <h3>⏳ Fechamento do Dia</h3>
-      <p class="subtitulo-modal" id="fechamento-rapidas-texto">O dia está quase acabando e ainda restam missões rápidas pendentes:</p>
-      <div id="fechamento-rapidas-lista" class="lista-sessoes" style="margin-bottom:14px;"></div>
-      <div class="modal-botoes" style="justify-content:space-between;flex-wrap:wrap;">
-        <button type="button" class="btn-primario" onclick="concluirTodasRapidasHoje()">✓ Concluir Todas Agora</button>
-        <button type="button" class="btn-secundario" onclick="adiarRapidasParaAmanha()">➡️ Jogar para Amanhã</button>
-      </div>
     </div>
   </div>
 
