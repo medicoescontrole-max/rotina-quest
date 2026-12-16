@@ -22,7 +22,6 @@ let filtroDia = 'HOJE';
 let filtroCategoria = 'TODAS';
 let modoAuth = 'login';
 
-// Temas disponíveis: 'azul' (padrão), 'claro' (branco), 'esmeralda'
 const TEMAS_LISTA = [
   { id: 'azul', rotulo: '🎨 Azul', metaCor: '#0f172a' },
   { id: 'claro', rotulo: '☀️ Branco', metaCor: '#f8fafc' },
@@ -30,13 +29,11 @@ const TEMAS_LISTA = [
 ];
 let temaAtual = localStorage.getItem('rotina_quest_tema') || 'azul';
 
-// Estado do Pomodoro
 let pomoSegundos = 25 * 60;
 let pomoModo = 'FOCO';
 let pomoIntervalo = null;
 let pomoTarefaSelecionada = null;
 
-// Controle de alertas já disparados no dia
 const alertasDisparados = new Set();
 const DIAS_MAP = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sab'];
 
@@ -183,17 +180,14 @@ function verificarConflitoHorario(candidata, ignorarId = null) {
     if (!t.ativa) continue;
     if (ignorarId && t.id === ignorarId) continue;
 
-    // 1. Verifica se os períodos de vigência (data_inicio..data_fim) se cruzam
     const tDataIni = t.data_inicio || '1970-01-01';
     const tDataFim = t.data_fim || '2999-12-31';
     const datasSeCruzam = candDataIni <= tDataFim && tDataIni <= candDataFim;
     if (!datasSeCruzam) continue;
 
-    // 2. Verifica se compartilham algum dia da semana
     const diasComuns = candidata.dias_semana.filter((d) => t.dias_semana.includes(d));
     if (diasComuns.length === 0) continue;
 
-    // 3. Verifica sobreposição exata de minutos [inicio, fim)
     const tInicio = horarioParaMinutos(t.horario_inicio);
     const tFim = tInicio + Number(t.duracao_minutos);
 
@@ -211,7 +205,7 @@ function verificarConflitoHorario(candidata, ignorarId = null) {
 }
 
 // =========================================================
-// 5. MOTOR DE SOM E NOTIFICAÇÕES DE HORÁRIO / FECHAMENTO
+// 5. MOTOR DE SOM E NOTIFICAÇÕES DE HORÁRIO
 // =========================================================
 function tocarSomAlerta(tipo = 'aviso') {
   try {
@@ -317,19 +311,6 @@ function verificarAlertasAgendados() {
       );
     }
   });
-
-  const chaveMeiaNoite = `${hojeISO}-fechamento-rapidas`;
-  if (minutosAgora >= 23 * 60 + 30 && !alertasDisparados.has(chaveMeiaNoite)) {
-    const pendentesHoje = tarefasRapidas.filter((r) => r.data_alvo === hojeISO && !r.concluida);
-    if (pendentesHoje.length > 0) {
-      alertasDisparados.add(chaveMeiaNoite);
-      dispararNotificacaoSistema(
-        '⏳ Fechamento do Dia!',
-        `Você tem ${pendentesHoje.length} missão(ões) rápida(s) pendente(s) antes da meia-noite.`
-      );
-      abrirModalFechamentoRapidas(pendentesHoje);
-    }
-  }
 
   if (filtroDia === 'HOJE') {
     renderizarTarefas();
@@ -464,13 +445,15 @@ async function carregarTodosDados() {
     .order('horario_inicio', { ascending: true });
   tarefas = tarefasData || [];
 
-  // 3. Missões Rápidas
+  // 3. Missões Rápidas (carrega todo o histórico para nunca perder nada)
   const { data: rapidasData } = await db
     .from('tarefas_rapidas')
     .select('*')
-    .gte('data_alvo', ontem)
-    .order('criado_em', { ascending: true });
+    .order('criado_em', { ascending: false });
   tarefasRapidas = rapidasData || [];
+
+  // Transbordo automático (Roll-over): qualquer missão rápida pendente de dias passados avança para Hoje
+  await processarTransbordoRapidas(hoje);
 
   // 4. Histórico dos últimos 7 dias
   const { data: histSemanaData } = await db
@@ -502,6 +485,26 @@ async function carregarTodosDados() {
   renderizarRecompensas();
 }
 
+async function processarTransbordoRapidas(hojeISO) {
+  const atrasadasPendentes = tarefasRapidas.filter(
+    (r) => !r.concluida && r.data_alvo && r.data_alvo < hojeISO
+  );
+
+  if (atrasadasPendentes.length === 0) return;
+
+  for (const r of atrasadasPendentes) {
+    const origem = r.data_origem || r.data_alvo;
+    await db
+      .from('tarefas_rapidas')
+      .update({ data_alvo: hojeISO, data_origem: origem })
+      .eq('id', r.id);
+    r.data_alvo = hojeISO;
+    r.data_origem = origem;
+  }
+
+  mostrarToast(`🔄 ${atrasadasPendentes.length} missão(ões) rápida(s) pendente(s) avançaram para hoje!`, '#f59e0b');
+}
+
 async function verificarIntegridadeOfensiva(hoje, ontem) {
   if (!perfil || !perfil.ultima_data_meta || perfil.ofensiva_dias <= 0) return;
   if (perfil.ultima_data_meta === hoje || perfil.ultima_data_meta === ontem) return;
@@ -525,7 +528,7 @@ async function verificarIntegridadeOfensiva(hoje, ontem) {
 }
 
 // =========================================================
-// 7. MISSÕES RÁPIDAS DO DIA (SEM HORÁRIO / AVULSAS)
+// 7. MISSÕES RÁPIDAS (SEM EXCLUSÃO, ROLL-OVER E HISTÓRICO)
 // =========================================================
 const ICONES_CATEGORIA = {
   Casa: '🏠',
@@ -541,24 +544,30 @@ function renderizarRapidas() {
   const ontem = getDataOffsetISO(-1);
   const amanha = getDataOffsetISO(1);
 
-  const pendentesOntem = tarefasRapidas.filter((r) => r.data_alvo === ontem && !r.concluida);
-  const bannerOntem = document.getElementById('banner-pendencias-ontem');
-  if (pendentesOntem.length > 0) {
-    document.getElementById('texto-pendencias-ontem').textContent =
-      `⏳ Você deixou ${pendentesOntem.length} missão(ões) rápida(s) pendente(s) ontem. Deseja jogar para hoje?`;
-    bannerOntem.classList.remove('oculto');
-  } else {
-    bannerOntem.classList.add('oculto');
-  }
-
   const ehOntem = filtroDia === 'ONTEM';
-  document.getElementById('rapidas-data-label').textContent = ehOntem ? 'Ontem' : 'Hoje & Amanhã';
+  document.getElementById('rapidas-data-label').textContent = ehOntem ? 'Concluídas Ontem' : 'Hoje & Amanhã';
 
+  // Exibe:
+  // - Todas as pendentes de hoje ou anteriores (nunca somem até concluir)
+  // - As agendadas para amanhã
+  // - As concluídas hoje (para feedback visual no dia)
   const listaExibida = tarefasRapidas.filter((r) => {
-    const passaData = ehOntem ? r.data_alvo === ontem : (r.data_alvo === hoje || r.data_alvo === amanha);
     const passaCat = filtroCategoria === 'TODAS' || r.categoria === filtroCategoria;
-    return passaData && passaCat;
+    if (!passaCat) return false;
+
+    if (ehOntem) {
+      return r.concluida && r.data_alvo === ontem;
+    }
+
+    if (!r.concluida) {
+      return r.data_alvo <= amanha;
+    }
+
+    return r.data_alvo === hoje;
   });
+
+  // Ordena: pendentes primeiro, concluídas hoje depois
+  listaExibida.sort((a, b) => Number(a.concluida) - Number(b.concluida));
 
   const doDiaRef = tarefasRapidas.filter((r) => r.data_alvo === (ehOntem ? ontem : hoje));
   const concluidasRef = doDiaRef.filter((r) => r.concluida).length;
@@ -566,25 +575,35 @@ function renderizarRapidas() {
 
   const container = document.getElementById('lista-rapidas');
   if (listaExibida.length === 0) {
-    container.innerHTML = `<p style="color:var(--texto-sec);font-size:0.82rem;">Nenhuma missão rápida avulsa cadastrada.</p>`;
+    container.innerHTML = `<p style="color:var(--texto-sec);font-size:0.82rem;">Nenhuma missão rápida pendente. Adicione acima ou consulte o <strong>📜 Histórico</strong>.</p>`;
     return;
   }
 
   container.innerHTML = listaExibida.map((r) => {
-    const tagPrazo = r.data_alvo === amanha ? ' • 📅 Amanhã' : '';
     const iconeCat = ICONES_CATEGORIA[r.categoria] || '⚡';
+    const origem = r.data_origem || r.data_alvo;
+    const diasAcumulados = !r.concluida && origem < hoje ? calcularDiferencaDiasISO(origem, hoje) : 0;
+
+    let tagExtra = '';
+    if (r.data_alvo === amanha && !r.concluida) {
+      tagExtra = ' • 📅 Amanhã';
+    } else if (diasAcumulados > 0) {
+      tagExtra = ` • 🔄 Desde ${formatarDataCurtaBR(origem)} (${diasAcumulados}d na fila)`;
+    } else if (r.concluida && r.concluida_em) {
+      tagExtra = ` • ✅ Concluída às ${formatarDataHoraBR(r.concluida_em).slice(-5)}`;
+    }
+
     return `
       <div class="rapida-item ${r.concluida ? 'concluida' : ''}">
         <div class="rapida-esq">
-          <button class="check-rapida" onclick="alternarRapida('${r.id}')" title="Concluir missão rápida">
+          <button class="check-rapida" onclick="alternarRapida('${r.id}')" title="${r.concluida ? 'Reabrir missão' : 'Concluir missão (vai para o histórico)'}">
             ${r.concluida ? '✓' : ''}
           </button>
           <div>
             <div class="rapida-texto">${escaparHTML(r.titulo)}</div>
-            <div class="rapida-tags">${iconeCat} ${r.categoria} • ⚡ +${r.xp_recompensa} XP • 🪙 +${r.moedas_recompensa}${tagPrazo}</div>
+            <div class="rapida-tags">${iconeCat} ${r.categoria} • ⚡ +${r.xp_recompensa} XP • 🪙 +${r.moedas_recompensa}${tagExtra}</div>
           </div>
         </div>
-        <button class="btn-icone" onclick="excluirRapida('${r.id}')" title="Excluir missão" style="width:28px;height:28px;font-size:0.8rem;">🗑️</button>
       </div>
     `;
   }).join('');
@@ -606,6 +625,7 @@ document.getElementById('form-rapida').addEventListener('submit', async (e) => {
       titulo,
       categoria,
       data_alvo: dataAlvo,
+      data_origem: dataAlvo,
       xp_recompensa: 10,
       moedas_recompensa: 3
     })
@@ -617,7 +637,7 @@ document.getElementById('form-rapida').addEventListener('submit', async (e) => {
     return;
   }
 
-  if (nova) tarefasRapidas.push(nova);
+  if (nova) tarefasRapidas.unshift(nova);
   document.getElementById('rapida-titulo').value = '';
   renderizarHUD();
   renderizarRapidas();
@@ -629,26 +649,41 @@ async function alternarRapida(rapidaId) {
   if (!item) return;
 
   const vaiConcluir = !item.concluida;
+  const hojeISO = getDataOffsetISO(0);
+  const agoraISO = vaiConcluir ? new Date().toISOString() : null;
+  const novaDataAlvo = vaiConcluir ? hojeISO : item.data_alvo;
+
   const deltaXP = vaiConcluir ? item.xp_recompensa : -item.xp_recompensa;
   const deltaMoedas = vaiConcluir ? item.moedas_recompensa : -item.moedas_recompensa;
 
-  await db.from('tarefas_rapidas').update({ concluida: vaiConcluir }).eq('id', rapidaId);
+  await db
+    .from('tarefas_rapidas')
+    .update({
+      concluida: vaiConcluir,
+      concluida_em: agoraISO,
+      data_alvo: novaDataAlvo
+    })
+    .eq('id', rapidaId);
+
   item.concluida = vaiConcluir;
+  item.concluida_em = agoraISO;
+  item.data_alvo = novaDataAlvo;
 
   const novoXP = Math.max(0, (perfil.xp_total || 0) + deltaXP);
   const novasMoedas = Math.max(0, (perfil.moedas || 0) + deltaMoedas);
   let novaOfensiva = perfil.ofensiva_dias || 0;
   let ultimaDataMeta = perfil.ultima_data_meta;
 
-  const dataRef = item.data_alvo;
-  const xpTotalData = calcularXPDoDia(dataRef);
+  const xpTotalData = calcularXPDoDia(novaDataAlvo);
 
-  if (vaiConcluir && xpTotalData >= perfil.meta_xp_diaria && ultimaDataMeta !== dataRef) {
+  if (vaiConcluir && xpTotalData >= perfil.meta_xp_diaria && ultimaDataMeta !== novaDataAlvo) {
     novaOfensiva += 1;
-    ultimaDataMeta = dataRef;
+    ultimaDataMeta = novaDataAlvo;
     mostrarToast(`🔥 META BATIDA! Ofensiva: ${novaOfensiva} dias!`);
   } else if (vaiConcluir) {
-    mostrarToast(`⚡ +${item.xp_recompensa} XP e +${item.moedas_recompensa} moedas!`);
+    mostrarToast(`✅ Missão concluída e salva no histórico! (+${item.xp_recompensa} XP)`);
+  } else {
+    mostrarToast('↩️ Missão reaberta para a fila ativa.', '#94a3b8');
   }
 
   await db
@@ -671,77 +706,79 @@ async function alternarRapida(rapidaId) {
   renderizarRecompensas();
 }
 
-async function excluirRapida(rapidaId) {
-  await db.from('tarefas_rapidas').delete().eq('id', rapidaId);
-  tarefasRapidas = tarefasRapidas.filter((r) => r.id !== rapidaId);
-  renderizarHUD();
-  renderizarRapidas();
+// =========================================================
+// 8. MODAL HISTÓRICO DE MISSÕES RÁPIDAS (ONDE INVESTIU TEMPO)
+// =========================================================
+function abrirModalHistoricoRapidas() {
+  document.getElementById('filtro-hist-rapidas-cat').value = 'TODAS';
+  document.getElementById('busca-hist-rapidas').value = '';
+  renderizarModalHistoricoRapidas();
+  document.getElementById('modal-historico-rapidas').classList.remove('oculto');
 }
 
-async function moverRapidasOntemParaHoje() {
-  const ontem = getDataOffsetISO(-1);
-  const hoje = getDataOffsetISO(0);
-  const pendentes = tarefasRapidas.filter((r) => r.data_alvo === ontem && !r.concluida);
+function renderizarModalHistoricoRapidas() {
+  const todasConcluidas = tarefasRapidas.filter((r) => r.concluida);
+  const catFiltro = document.getElementById('filtro-hist-rapidas-cat').value;
+  const termo = document.getElementById('busca-hist-rapidas').value.trim().toLowerCase();
 
-  for (const r of pendentes) {
-    await db.from('tarefas_rapidas').update({ data_alvo: hoje }).eq('id', r.id);
-    r.data_alvo = hoje;
+  // Resumo de distribuição por categoria (onde o usuário mais investiu tempo/entregas)
+  const contagemPorCat = {};
+  todasConcluidas.forEach((r) => {
+    contagemPorCat[r.categoria] = (contagemPorCat[r.categoria] || 0) + 1;
+  });
+
+  const resumoGrid = document.getElementById('resumo-categorias-rapidas');
+  if (todasConcluidas.length === 0) {
+    resumoGrid.innerHTML = `<div class="rel-box" style="grid-column:1/-1;"><small>Total Concluído</small><strong>0 missões</strong></div>`;
+  } else {
+    const cardsCat = Object.entries(contagemPorCat)
+      .sort((a, b) => b[1] - a[1])
+      .map(([cat, qtd]) => {
+        const pct = Math.round((qtd / todasConcluidas.length) * 100);
+        return `<div class="rel-box"><small>${ICONES_CATEGORIA[cat] || '⚡'} ${cat}</small><strong>${qtd} (${pct}%)</strong></div>`;
+      })
+      .join('');
+    resumoGrid.innerHTML = `<div class="rel-box"><small>🏆 Total Entregue</small><strong>${todasConcluidas.length}</strong></div>` + cardsCat;
   }
 
-  renderizarHUD();
-  renderizarRapidas();
-  mostrarToast('➡️ Pendências de ontem movidas para Hoje!');
-}
+  // Lista detalhada filtrada
+  const filtradas = todasConcluidas
+    .filter((r) => {
+      const passaCat = catFiltro === 'TODAS' || r.categoria === catFiltro;
+      const passaTexto = !termo || r.titulo.toLowerCase().includes(termo);
+      return passaCat && passaTexto;
+    })
+    .sort((a, b) => {
+      const da = a.concluida_em || a.data_alvo || '';
+      const dbStr = b.concluida_em || b.data_alvo || '';
+      return dbStr.localeCompare(da);
+    });
 
-async function limparRapidasOntem() {
-  const ontem = getDataOffsetISO(-1);
-  const pendentes = tarefasRapidas.filter((r) => r.data_alvo === ontem && !r.concluida);
-
-  for (const r of pendentes) {
-    await db.from('tarefas_rapidas').delete().eq('id', r.id);
-  }
-  tarefasRapidas = tarefasRapidas.filter((r) => !(r.data_alvo === ontem && !r.concluida));
-  renderizarRapidas();
-  mostrarToast('Pendências de ontem descartadas.', '#94a3b8');
-}
-
-function abrirModalFechamentoRapidas(pendentesHoje) {
-  document.getElementById('fechamento-rapidas-texto').textContent =
-    `Faltam menos de 30 min para a meia-noite e você ainda tem ${pendentesHoje.length} missão(ões) rápida(s) pendente(s):`;
-  document.getElementById('fechamento-rapidas-lista').innerHTML = pendentesHoje
-    .map((r) => `<div class="sessao-item">⚡ ${escaparHTML(r.titulo)} (${r.categoria})</div>`)
-    .join('');
-  document.getElementById('modal-fechamento-rapidas').classList.remove('oculto');
-}
-
-async function concluirTodasRapidasHoje() {
-  const hoje = getDataOffsetISO(0);
-  const pendentes = tarefasRapidas.filter((r) => r.data_alvo === hoje && !r.concluida);
-  for (const r of pendentes) {
-    await alternarRapida(r.id);
-  }
-  fecharModal('modal-fechamento-rapidas');
-  mostrarToast('✅ Todas as missões rápidas de hoje foram concluídas!');
-}
-
-async function adiarRapidasParaAmanha() {
-  const hoje = getDataOffsetISO(0);
-  const amanha = getDataOffsetISO(1);
-  const pendentes = tarefasRapidas.filter((r) => r.data_alvo === hoje && !r.concluida);
-
-  for (const r of pendentes) {
-    await db.from('tarefas_rapidas').update({ data_alvo: amanha }).eq('id', r.id);
-    r.data_alvo = amanha;
+  const listaEl = document.getElementById('lista-historico-rapidas-concluidas');
+  if (filtradas.length === 0) {
+    listaEl.innerHTML = `<p style="color:var(--texto-sec);font-size:0.84rem;">Nenhuma missão concluída encontrada para este filtro.</p>`;
+    return;
   }
 
-  fecharModal('modal-fechamento-rapidas');
-  renderizarHUD();
-  renderizarRapidas();
-  mostrarToast('➡️ Missões pendentes jogadas para Amanhã!');
+  listaEl.innerHTML = filtradas.map((r) => {
+    const iconeCat = ICONES_CATEGORIA[r.categoria] || '⚡';
+    const dataCriacao = formatarDataCurtaBR(r.data_origem || r.data_alvo);
+    const dataConclusao = r.concluida_em
+      ? formatarDataHoraBR(r.concluida_em)
+      : formatarDataCurtaBR(r.data_alvo);
+
+    return `
+      <div class="sessao-item">
+        <div class="sessao-data">✅ Concluída em ${dataConclusao} • Criada em ${dataCriacao}</div>
+        <div style="font-weight:700;margin-bottom:3px;">${escaparHTML(r.titulo)}</div>
+        <div style="font-size:0.78rem;color:var(--texto-sec);">${iconeCat} ${r.categoria} • ⚡ +${r.xp_recompensa} XP • 🪙 +${r.moedas_recompensa}</div>
+      </div>
+    `;
+  }).join('');
 }
 
 // =========================================================
-// 8. HUD, PATENTES, OFENSIVA E META DIÁRIA
+// 9. HUD, PATENTES, OFENSIVA E META DIÁRIA
 // =========================================================
 function getPatentePorNivel(nivel) {
   if (nivel >= 25) return 'Lenda da Disciplina';
@@ -811,7 +848,7 @@ document.getElementById('meta-xp-alvo').addEventListener('click', async () => {
 });
 
 // =========================================================
-// 9. RENDERIZAÇÃO DA AGENDA E TAREFAS FIXAS
+// 10. RENDERIZAÇÃO DA AGENDA E TAREFAS FIXAS
 // =========================================================
 function renderizarTarefas() {
   const container = document.getElementById('lista-tarefas');
@@ -857,7 +894,6 @@ function renderizarTarefas() {
     return t.ativa && t.dias_semana.includes(filtroDia);
   });
 
-  // Na aba Agenda & Prazos, ordena primeiro por data_inicio/prazo e depois por horário
   if (filtroDia === 'AGENDA') {
     filtradas.sort((a, b) => {
       const da = a.data_inicio || '9999-12-31';
@@ -1035,7 +1071,7 @@ async function alternarConclusaoTarefa(tarefaId) {
 }
 
 // =========================================================
-// 10. DIÁRIO DE BORDO, RELATÓRIO E EXPORTAÇÃO
+// 11. DIÁRIO DE BORDO, RELATÓRIO E EXPORTAÇÃO
 // =========================================================
 function abrirModalDiario(tarefaId, acabouDeConcluir = false) {
   const tarefa = tarefas.find((t) => t.id === tarefaId);
@@ -1096,11 +1132,14 @@ document.getElementById('form-diario').addEventListener('submit', async (e) => {
 });
 
 function abrirModalRelatorio() {
+  const seteDiasAtras = getDataOffsetISO(-6);
   const concluidasSemana = historicoSemana.filter((h) => h.concluida);
-  const rapidasConcluidas = tarefasRapidas.filter((r) => r.concluida);
+  const rapidasConcluidasSemana = tarefasRapidas.filter(
+    (r) => r.concluida && r.data_alvo >= seteDiasAtras
+  );
   const xpSemana =
     concluidasSemana.reduce((acc, h) => acc + (h.xp_ganho || 0), 0) +
-    rapidasConcluidas.reduce((acc, r) => acc + (r.xp_recompensa || 0), 0);
+    rapidasConcluidasSemana.reduce((acc, r) => acc + (r.xp_recompensa || 0), 0);
 
   let minutosTotais = 0;
   const porCategoria = { Estudos: 0, Exercícios: 0, Trabalho: 0, Hábito: 0, Casa: 0, Pessoal: 0 };
@@ -1119,7 +1158,7 @@ function abrirModalRelatorio() {
 
   document.getElementById('conteudo-relatorio').innerHTML = `
     <div class="rel-box"><small>Tarefas Fixas (7d)</small><strong>${concluidasSemana.length}</strong></div>
-    <div class="rel-box"><small>Missões Rápidas</small><strong>${rapidasConcluidas.length}</strong></div>
+    <div class="rel-box"><small>Missões Rápidas (7d)</small><strong>${rapidasConcluidasSemana.length}</strong></div>
     <div class="rel-box"><small>Tempo Total Focado</small><strong>${horasFmt}</strong></div>
     <div class="rel-box"><small>XP Acumulado</small><strong>${xpSemana} XP</strong></div>
     <div class="rel-box"><small>📚 Estudos</small><strong>${porCategoria.Estudos} min</strong></div>
@@ -1153,7 +1192,7 @@ function exportarDiarioTXT() {
 }
 
 // =========================================================
-// 11. MODO IMPREVISTO (+15m / +30m) COM CHECAGEM DE CONFLITO
+// 12. MODO IMPREVISTO (+15m / +30m)
 // =========================================================
 async function empurrarAgenda(minutos) {
   const hojeISO = getDataOffsetISO(0);
@@ -1181,7 +1220,7 @@ async function empurrarAgenda(minutos) {
 }
 
 // =========================================================
-// 12. MODAL CRIAR / EDITAR TAREFA (DATAS, REPETIÇÃO E BLOQUEIO DE CONFLITO)
+// 13. MODAL CRIAR / EDITAR TAREFA (DATAS E BLOQUEIO DE CONFLITO)
 // =========================================================
 function atualizarInterfaceDatasModal() {
   const dataIni = document.getElementById('tarefa-data-inicio').value;
@@ -1195,7 +1234,6 @@ function atualizarInterfaceDatasModal() {
   const diffDias = dataFim ? calcularDiferencaDiasISO(dataIni, dataFim) : 999;
 
   if (dataFim && diffDias === 0) {
-    // Evento de apenas 1 dia específico: marca automaticamente apenas o dia da semana daquela data
     avisoMulti.classList.add('oculto');
     blocoDias.classList.add('oculto');
     const diaUnico = getDiaSemanaDeDataISO(dataIni);
@@ -1203,13 +1241,11 @@ function atualizarInterfaceDatasModal() {
       cb.checked = cb.value === diaUnico;
     });
   } else if (dataFim && diffDias > 0) {
-    // Passou de 1 dia: exibe a pergunta sobre repetição e prazo
     avisoMulti.classList.remove('oculto');
     document.getElementById('texto-aviso-multidias').textContent =
       `📅 Este período abrange ${diffDias + 1} dias (até ${formatarDataCurtaBR(dataFim)}). Deseja repetir nos dias marcados até o prazo?`;
     blocoDias.classList.toggle('oculto', !repetirCheck.checked);
   } else {
-    // Sem data final (atividade contínua fixa)
     avisoMulti.classList.add('oculto');
     blocoDias.classList.remove('oculto');
   }
@@ -1276,7 +1312,6 @@ document.getElementById('form-tarefa').addEventListener('submit', async (e) => {
 
   let diasMarcados = Array.from(document.querySelectorAll('#dias-checkboxes input:checked')).map((cb) => cb.value);
 
-  // Se for evento de 1 único dia ou o usuário desmarcou a repetição semanal, vincula ao dia da Data de Início
   if ((dataFim && dataFim === dataInicio) || !document.getElementById('tarefa-repetir-ativo').checked) {
     diasMarcados = [getDiaSemanaDeDataISO(dataInicio)];
   }
@@ -1302,7 +1337,6 @@ document.getElementById('form-tarefa').addEventListener('submit', async (e) => {
     dias_semana: diasMarcados
   };
 
-  // Bloqueio rígido de conflito de horário ou sobreposição
   const conflito = verificarConflitoHorario(dados, id || null);
   if (conflito) {
     const novoFim = somarMinutosHorario(dados.horario_inicio, dados.duracao_minutos);
@@ -1340,7 +1374,7 @@ function fecharModal(id) {
 }
 
 // =========================================================
-// 13. FILTROS POR DIA, AGENDA E CATEGORIA
+// 14. FILTROS POR DIA, AGENDA E CATEGORIA
 // =========================================================
 document.querySelectorAll('.filtro-dia').forEach((btn) => {
   btn.addEventListener('click', () => {
@@ -1364,7 +1398,7 @@ document.querySelectorAll('.filtro-cat').forEach((btn) => {
 });
 
 // =========================================================
-// 14. CRONÔMETRO POMODORO INTEGRADO
+// 15. CRONÔMETRO POMODORO INTEGRADO
 // =========================================================
 function atualizarDisplayPomodoro() {
   const min = String(Math.floor(pomoSegundos / 60)).padStart(2, '0');
@@ -1464,7 +1498,7 @@ async function concluirCicloPomodoro() {
 }
 
 // =========================================================
-// 15. LOJA DE RECOMPENSAS E ESCUDO DE OFENSIVA
+// 16. LOJA DE RECOMPENSAS E ESCUDO DE OFENSIVA
 // =========================================================
 async function comprarEscudoOfensiva() {
   const custo = 100;
